@@ -393,8 +393,8 @@ export function DashboardPage() {
                           >
                             {formatDate(task.deadline)}
                           </span>
-                          <Badge value={task.priority} variant="priority" />
-                          <Badge value={task.status} variant="status" />
+                          <Badge language={language} value={task.priority} variant="priority" />
+                          <Badge language={language} value={task.status} variant="status" />
                         </div>
                       </div>
                     </article>
@@ -589,8 +589,8 @@ export function DashboardPage() {
                         >
                           {task.title}
                         </p>
-                        <Badge value={task.type} variant="type" />
-                        <Badge value={task.status} variant="status" />
+                        <Badge language={language} value={task.type} variant="type" />
+                        <Badge language={language} value={task.status} variant="status" />
                       </div>
                       <p style={{ fontSize: '11px', color: 'var(--text-faint)' }}>
                         {subjectById.get(task.subject_id)?.name || 'Unknown subject'} - updated {formatDate(task.updated_at)}

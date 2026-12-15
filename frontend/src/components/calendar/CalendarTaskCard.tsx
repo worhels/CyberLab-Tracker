@@ -1,3 +1,4 @@
+import type { CalendarFormat } from '../../utils/calendar'
 import { Badge } from '../Badge'
 import { DeadlineBadge } from '../DeadlineBadge'
 import type { Subject, Task } from '../../types'
@@ -6,14 +7,14 @@ interface CalendarTaskCardProps {
   task: Task
   subject?: Subject
   isPastDate?: boolean
-  locale: string
+  format: CalendarFormat
 }
 
 export function CalendarTaskCard({
   task,
   subject,
   isPastDate = false,
-  locale,
+  format,
 }: CalendarTaskCardProps) {
   const deadline = task.deadline ? new Date(task.deadline) : null
   const validDeadline = deadline && !Number.isNaN(deadline.getTime()) ? deadline : null
@@ -29,11 +30,11 @@ export function CalendarTaskCard({
         />
         <div className="min-w-0">
           <h3 className="calendar-task__title">{task.title}</h3>
-          <p className="calendar-task__subject">{subject?.name ?? 'Unknown subject'}</p>
+          <p className="calendar-task__subject">{subject?.name ?? format.t('calendar.unknownSubject')}</p>
         </div>
         {validDeadline ? (
           <time className="calendar-task__time" dateTime={task.deadline ?? undefined}>
-            {new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(validDeadline)}
+            {format.time.format(validDeadline)}
           </time>
         ) : null}
       </div>
@@ -41,11 +42,11 @@ export function CalendarTaskCard({
       {task.description ? <p className="calendar-task__description">{task.description}</p> : null}
 
       <div className="calendar-task__meta">
-        <Badge value={task.status} variant="status" />
-        <Badge value={task.priority} variant="priority" />
-        <Badge value={task.type} variant="type" />
-        <DeadlineBadge deadline={task.deadline} status={task.status} />
-        {task.estimated_hours !== null ? <span className="meta-pill">{task.estimated_hours}h</span> : null}
+        <Badge language={format.language} value={task.status} variant="status" />
+        <Badge language={format.language} value={task.priority} variant="priority" />
+        <Badge language={format.language} value={task.type} variant="type" />
+        <DeadlineBadge language={format.language} deadline={task.deadline} status={task.status} />
+        {task.estimated_hours !== null ? <span className="meta-pill">{format.hours.format(task.estimated_hours)}</span> : null}
       </div>
     </article>
   )

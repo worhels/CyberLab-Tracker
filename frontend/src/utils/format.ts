@@ -1,12 +1,22 @@
+let dateFormatter: Intl.DateTimeFormat | undefined
+let currentLocale: string | undefined
+
 export function formatDate(value: string | null): string {
   if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+
   const locale = document.documentElement.lang || 'en'
-  return new Intl.DateTimeFormat(locale, {
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value))
+  if (!dateFormatter || currentLocale !== locale) {
+    dateFormatter = new Intl.DateTimeFormat(locale, {
+      month: 'short',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    currentLocale = locale
+  }
+  return dateFormatter.format(date)
 }
 
 export function toApiDateTime(value: string): string | null {
