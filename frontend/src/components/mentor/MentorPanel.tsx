@@ -335,7 +335,7 @@ export function MentorPanel({
                     event.currentTarget.form?.requestSubmit()
                   }
                 }}
-                className="max-h-32 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-6 text-[var(--text-main)] outline-none placeholder:text-[var(--text-faint)] disabled:opacity-60"
+                className="max-h-32 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-sm leading-6 text-[var(--text-main)] outline-hidden placeholder:text-[var(--text-faint)] disabled:opacity-60"
               />
               <button
                 type="submit"
