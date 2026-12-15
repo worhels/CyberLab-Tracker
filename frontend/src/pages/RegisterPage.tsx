@@ -1,13 +1,9 @@
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { AuthShell } from '../components/auth/AuthShell'
 import { useAuth } from '../context/AuthContext'
 import { Link, Navigate } from '../router'
 import { getErrorMessage } from '../utils/errors'
-
-const AuthGenerativeVisual = lazy(() =>
-  import('../components/auth/AuthGenerativeVisual').then((module) => ({ default: module.AuthGenerativeVisual })),
-)
 
 export function RegisterPage() {
   const { register, isAuthenticated } = useAuth()
@@ -33,14 +29,7 @@ export function RegisterPage() {
   }
 
   return (
-    <AuthShell
-      mode="register"
-      visual={
-        <Suspense fallback={<div className="auth-visual-fallback" />}>
-          <AuthGenerativeVisual mode="register" />
-        </Suspense>
-      }
-    >
+    <AuthShell mode="register">
       <form onSubmit={onSubmit} className="auth-card">
         <div className="auth-card-heading">
           <p className="auth-brand">CyberLab Tracker</p>

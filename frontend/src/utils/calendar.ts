@@ -1,4 +1,34 @@
-import type { Task } from '../types'
+import type { Language, Task } from '../types'
+import { translate, type TranslationKey } from './i18n'
+
+const localeByLanguage: Record<Language, string> = {
+  en: 'en-US',
+  ru: 'ru-RU',
+  uk: 'uk-UA',
+  es: 'es-ES',
+  fr: 'fr-FR',
+  de: 'de-DE',
+  pt: 'pt-PT',
+  zh: 'zh-CN',
+  ja: 'ja-JP',
+  ko: 'ko-KR',
+  ar: 'ar',
+  hi: 'hi-IN',
+  tr: 'tr-TR',
+}
+
+export function createCalendarFormat(language: Language) {
+  const locale = localeByLanguage[language]
+  return {
+    language,
+    t: (key: TranslationKey) => translate(language, key),
+    day: new Intl.DateTimeFormat(locale, { weekday: 'long', month: 'long', day: 'numeric' }),
+    time: new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }),
+    hours: new Intl.NumberFormat(locale, { style: 'unit', unit: 'hour', unitDisplay: 'narrow' }),
+  }
+}
+
+export type CalendarFormat = ReturnType<typeof createCalendarFormat>
 
 export type CalendarPeriod = 'overdue' | 'today' | 'upcoming'
 
