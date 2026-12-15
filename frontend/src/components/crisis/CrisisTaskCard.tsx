@@ -1,15 +1,16 @@
 import { Badge } from '../Badge'
 import { DeadlineBadge } from '../DeadlineBadge'
-import type { CrisisTask, Subject } from '../../types'
+import type { CrisisTask, Language, Subject } from '../../types'
 import { formatDate } from '../../utils/format'
 
 interface CrisisTaskCardProps {
   task: CrisisTask
   subject?: Subject
+  language: Language
   rank: number
 }
 
-export function CrisisTaskCard({ task, subject, rank }: CrisisTaskCardProps) {
+export function CrisisTaskCard({ task, subject, rank, language }: CrisisTaskCardProps) {
   return (
     <article className="crisis-task-card">
       <div className="crisis-task-card__heading">
@@ -24,11 +25,11 @@ export function CrisisTaskCard({ task, subject, rank }: CrisisTaskCardProps) {
         {task.description ? <p className="crisis-task-card__description">{task.description}</p> : null}
       </div>
       <div className="crisis-task-card__meta">
-        <Badge value={task.status} variant="status" />
-        <Badge value={task.priority} variant="priority" />
-        <Badge value={task.type} variant="type" />
+        <Badge language={language} value={task.status} variant="status" />
+        <Badge language={language} value={task.priority} variant="priority" />
+        <Badge language={language} value={task.type} variant="type" />
         <span className="meta-pill">{formatDate(task.deadline)}</span>
-        <DeadlineBadge deadline={task.deadline} status={task.status} />
+        <DeadlineBadge language={language} deadline={task.deadline} status={task.status} />
         {task.estimated_hours !== null ? <span className="meta-pill">{task.estimated_hours}h</span> : null}
       </div>
     </article>

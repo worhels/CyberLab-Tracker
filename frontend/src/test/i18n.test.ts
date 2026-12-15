@@ -17,6 +17,13 @@ describe('interface languages', () => {
     },
   )
 
+  it.each(supportedLanguages)('translates calendar states for $code', ({ code }) => {
+    for (const key of ['calendar.loading', 'calendar.empty', 'calendar.unknownSubject'] as const) {
+      expect(translate(code, key)).toBeTruthy()
+      if (code !== 'en') expect(translate(code, key)).not.toBe(translate('en', key))
+    }
+  })
+
   it('sets document language and right-to-left direction for Arabic', () => {
     applyDocumentLanguage('ar')
     expect(document.documentElement.lang).toBe('ar')

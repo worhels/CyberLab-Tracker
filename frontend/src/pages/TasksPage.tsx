@@ -16,6 +16,7 @@ import { useSearchParams } from '../router'
 import type { Subject, Task, TaskPriority, TaskStatus, TaskType } from '../types'
 import { getErrorMessage } from '../utils/errors'
 import { formatDate, humanize } from '../utils/format'
+import { translate } from '../utils/i18n'
 import {
   buildMentorContextSearchParams,
   getMentorPageContext,
@@ -46,6 +47,7 @@ interface AppliedTaskFilters {
 
 export function TasksPage() {
   const { settings } = useSettings()
+  const language = settings?.language ?? 'en'
   const systemReducedMotion = useSystemReducedMotion()
   const performanceTier = useVisualPerformanceTier()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -302,7 +304,7 @@ export function TasksPage() {
               <option value="">All priorities</option>
               {taskPriorities.map((priority) => (
                 <option key={priority} value={priority}>
-                  {humanize(priority)}
+                  {translate(language, `task.${priority}`)}
                 </option>
               ))}
             </select>
@@ -310,7 +312,7 @@ export function TasksPage() {
               <option value="">All types</option>
               {taskTypes.map((type) => (
                 <option key={type} value={type}>
-                  {humanize(type)}
+                  {translate(language, `task.${type}`)}
                 </option>
               ))}
             </select>
@@ -413,10 +415,10 @@ export function TasksPage() {
                                 </td>
                                 <td className="tasks-table__deadline-cell" data-label="Deadline">
                                   <span className="app-muted">{formatDate(task.deadline)}</span>
-                                  <DeadlineBadge deadline={task.deadline} status={task.status} />
+                                  <DeadlineBadge language={language} deadline={task.deadline} status={task.status} />
                                 </td>
-                                <td data-label="Type"><Badge value={task.type} variant="type" /></td>
-                                <td data-label="Priority"><Badge value={task.priority} variant="priority" /></td>
+                                <td data-label="Type"><Badge language={language} value={task.type} variant="type" /></td>
+                                <td data-label="Priority"><Badge language={language} value={task.priority} variant="priority" /></td>
                                 <td className="tasks-table__status-cell" data-label="Status">
                                   <select
                                     className="field task-status-select"
@@ -427,7 +429,7 @@ export function TasksPage() {
                                   >
                                     {taskStatuses.map((status) => (
                                       <option key={status} value={status}>
-                                        {humanize(status)}
+                                        {translate(language, `task.${status}`)}
                                       </option>
                                     ))}
                                   </select>

@@ -1,5 +1,5 @@
-import type { TaskPriority, TaskStatus, TaskType } from '../types'
-import { humanize } from '../utils/format'
+import type { Language, TaskPriority, TaskStatus, TaskType } from '../types'
+import { translate } from '../utils/i18n'
 
 const statusClasses: Record<TaskStatus, string> = {
   not_started: 'badge--quiet',
@@ -25,11 +25,12 @@ const typeClasses: Record<TaskType, string> = {
 }
 
 interface BadgeProps {
+  language: Language
   value: TaskStatus | TaskPriority | TaskType
   variant: 'status' | 'priority' | 'type'
 }
 
-export function Badge({ value, variant }: BadgeProps) {
+export function Badge({ value, variant, language }: BadgeProps) {
   const classes =
     variant === 'status'
       ? statusClasses[value as TaskStatus]
@@ -39,7 +40,7 @@ export function Badge({ value, variant }: BadgeProps) {
 
   return (
     <span className={`badge ${classes}`}>
-      {humanize(value)}
+      {translate(language, `task.${value}`)}
     </span>
   )
 }

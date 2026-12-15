@@ -1,4 +1,5 @@
-import type { TaskStatus } from '../types'
+import type { Language, TaskStatus } from '../types'
+import { translate } from '../utils/i18n'
 
 type DeadlineSignal = {
   label: string
@@ -6,8 +7,21 @@ type DeadlineSignal = {
 }
 
 interface DeadlineBadgeProps {
+  language?: Language
   deadline: string | null
   status: TaskStatus
+}
+
+let relativeTime: Intl.RelativeTimeFormat | undefined
+let relativeLanguage: Language | undefined
+
+function formatDays(language: Language, days: number): string {
+  if (language === 'en') return `Due in ${days}d`
+  if (!relativeTime || relativeLanguage !== language) {
+    relativeTime = new Intl.RelativeTimeFormat(language, { style: 'short' })
+    relativeLanguage = language
+  }
+  return relativeTime.format(days, 'day')
 }
 
 function localDayIndex(value: Date): number {
@@ -18,6 +32,7 @@ export function getDeadlineSignal(
   deadline: string | null,
   status: TaskStatus,
   now = new Date(),
+  language: Language = 'en',
 ): DeadlineSignal | null {
   if (!deadline || status === 'accepted') return null
 
@@ -25,14 +40,16 @@ export function getDeadlineSignal(
   if (Number.isNaN(due.getTime())) return null
 
   const daysUntilDue = localDayIndex(due) - localDayIndex(now)
-  if (daysUntilDue < 0) return { label: 'Overdue', tone: 'overdue' }
-  if (daysUntilDue === 0) return { label: 'Due today', tone: 'today' }
-  if (daysUntilDue <= 3) return { label: `Due in ${daysUntilDue}d`, tone: 'soon' }
+  if (daysUntilDue < 0) return { label: translate(language, 'calendar.overdue'), tone: 'overdue' }
+  if (daysUntilDue === 0) return { label: translate(language, 'calendar.dueToday'), tone: 'today' }
+  if (daysUntilDue <= 3) {
+    return { label: formatDays(language, daysUntilDue), tone: 'soon' }
+  }
   return null
 }
 
-export function DeadlineBadge({ deadline, status }: DeadlineBadgeProps) {
-  const signal = getDeadlineSignal(deadline, status)
+export function DeadlineBadge({ deadline, status, language }: DeadlineBadgeProps) {
+  const signal = getDeadlineSignal(deadline, status, new Date(), language)
   if (!signal) return null
 
   return (
