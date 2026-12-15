@@ -9,6 +9,14 @@ describe('DeadlineBadge', () => {
     expect(screen.getByText('Overdue')).toHaveClass('deadline-badge--overdue')
   })
 
+  it('updates the label when the interface language changes', () => {
+    const props = { deadline: '2000-01-01T00:00:00Z', status: 'in_progress' } as const
+    const { rerender } = render(<DeadlineBadge {...props} language="ru" />)
+    expect(screen.getByText('Просрочено')).toBeInTheDocument()
+    rerender(<DeadlineBadge {...props} language="uk" />)
+    expect(screen.getByText('Прострочено')).toBeInTheDocument()
+  })
+
   it('does not render a signal for nullable or accepted deadlines', () => {
     const { rerender } = render(<DeadlineBadge deadline={null} status="not_started" />)
     expect(screen.queryByText(/Due|Overdue/)).not.toBeInTheDocument()

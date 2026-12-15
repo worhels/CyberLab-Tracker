@@ -103,6 +103,7 @@ export function CrisisPage() {
         <div className="crisis-task-list">
           {tasks.map((task, index) => (
             <CrisisTaskCard
+              language={language}
               key={task.id}
               task={task}
               subject={subjectById.get(task.subject_id)}
