@@ -393,37 +393,27 @@ attribute float aInstanceAlpha;
 
 uniform float uTime;
 uniform float uNodePulse;
-uniform vec2 uPointerSmooth;
-uniform float uRepulseRadius;
-uniform float uRepulseStrength;
-uniform float uDistortGain;
 
 varying vec2 vUv;
 varying float vAlpha;
 varying float vPulse;
 
+${PARTICLE_FLOW}
 void main() {
   vec3 center = aInstancePosition;
-  float pulse = 1.0 + sin(uTime * 0.8 + aInstanceSeed * 12.0) * uNodePulse;
-  float size = aInstanceSize * pulse;
+  float life = flowParticle(center, uTime, aInstanceSeed, aInstanceSeed);
+  float pulse = 1.0 + sin(uTime * 0.8 - center.y * 4.0 + aInstanceSeed * 0.35) * uNodePulse;
+  float size = aInstanceSize * pulse * 0.64;
   vec3 mvCenter = (modelViewMatrix * vec4(center, 1.0)).xyz;
   vec2 quad = position.xy * size;
 
-  float d = length(center.xy - uPointerSmooth);
-  float falloff = exp(-pow(d / max(uRepulseRadius, 1e-4), 2.0));
-  vec2 repulseDir = normalize(center.xy - uPointerSmooth + vec2(1e-4));
-  vec2 repulse = repulseDir * uRepulseStrength * falloff * 0.6;
-
-  mvCenter.xy += repulse;
-  mvCenter.xy += vec2(
-    sin(uTime * 0.22 + aInstanceSeed * 6.0),
-    cos(uTime * 0.27 + aInstanceSeed * 4.0)
-  ) * uDistortGain * 0.5;
+  float wave = 0.8 * uTime - center.y * 4.0;
+  mvCenter.x += 0.006 * sin(wave) * smoothstep(0.04, 0.3, abs(center.y - 0.04));
   mvCenter.xy += quad;
 
   gl_Position = projectionMatrix * vec4(mvCenter, 1.0);
   vUv = uv;
-  vAlpha = aInstanceAlpha * (1.0 - falloff * 0.35);
+  vAlpha = aInstanceAlpha * life;
   vPulse = pulse;
 }
 `
