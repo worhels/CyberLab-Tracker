@@ -93,14 +93,12 @@ export function LoginPage() {
         <button type="submit" className="auth-submit" disabled={isSubmitting}>
           {isSubmitting ? 'Signing in…' : 'Sign in'}
         </button>
-
-        <button className="auth-secondary-action" type="button" onClick={useDemoAccount}>
-          Demo account
-        </button>
-
-        <Link className="auth-inline-link" to="/register">
-          Create account
-        </Link>
+        <div className="login-actions">
+          <button className="auth-secondary-action" type="button" disabled={isSubmitting} onClick={useDemoAccount}>
+            Demo account
+          </button>
+          <Link className="auth-text-link" to="/register">Create account</Link>
+        </div>
       </form>
     </AuthShell>
   )
