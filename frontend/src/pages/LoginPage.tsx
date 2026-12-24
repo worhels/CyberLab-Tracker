@@ -39,12 +39,11 @@ export function LoginPage() {
 
   return (
     <AuthShell mode="login">
-      <form onSubmit={onSubmit} className="auth-card">
-        <div className="auth-card-heading">
+      <form onSubmit={onSubmit} className="auth-card" aria-labelledby="login-title">
+        <header className="auth-card-heading">
           <p className="auth-brand">CyberLab Tracker</p>
-          <h1>Welcome back</h1>
-          <p>Sign in to continue.</p>
-        </div>
+          <h1 id="login-title">Welcome back</h1>
+        </header>
 
         <div className="auth-fields">
           <label className="block">
@@ -69,10 +68,10 @@ export function LoginPage() {
           </label>
         </div>
 
-        {error ? <p className="auth-error">{error}</p> : null}
+        {error ? <p role="alert" className="auth-error">{error}</p> : null}
 
-        <button className="auth-submit" disabled={isSubmitting}>
-          {isSubmitting ? 'Signing in...' : 'Sign in'}
+        <button type="submit" className="auth-submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Signing in…' : 'Sign in'}
         </button>
 
         <button className="auth-secondary-action" type="button" onClick={useDemoAccount}>
