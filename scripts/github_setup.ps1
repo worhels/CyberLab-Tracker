@@ -23,7 +23,7 @@ function Invoke-Gh {
 
 Invoke-Gh @("auth", "status") | Out-Null
 
-$description = "Local-first study workload control center with FastAPI, React, PostgreSQL, Crisis Mode, Calendar, and optional local AI."
+$description = "Local-first study workload control center with FastAPI, React, PostgreSQL, Crisis Mode, and Calendar."
 $topics = @(
     "fastapi",
     "react",

@@ -10,34 +10,16 @@ substantial copies.
 MIT is suitable for publishing an open-source beta. It does not:
 
 - make a deployment secure or compliant;
-- grant rights to third-party assets, dependencies, trademarks, or model
-  weights that the copyright holder does not own;
+- grant rights to third-party assets, dependencies or trademarks
+  that the copyright holder does not own;
 - provide an explicit patent grant comparable to Apache-2.0;
 - create a privacy policy, terms of service, or data-processing agreement;
 - provide warranty or support.
 
 Before a public beta, confirm the copyright notice identifies the intended
-holder, remove or document the provenance of bundled media, retain dependency
-notices, and review the license of the selected Ollama model. This is an
+holder, check the provenance of bundled media and retain dependency
+notices. This is an
 engineering assessment, not legal advice.
-
-The recommended local Mentor model is `qwen3-coder:30b`. Its weights are a
-separate dependency and are not relicensed by CyberLab's MIT License. Operators
-must review and retain the upstream model terms for their distribution or
-hosting scenario.
-
-## Mentor artifact boundary
-
-The current beta does not expose a general AI coding agent. The reviewed artifact API supports
-only `bcrypt-timing-web-v1`: Ollama supplies a strict non-executable
-specification and the backend renders reviewed files into an isolated per-user
-volume. Downloads are attachment-only and CyberLab never previews or executes
-the artifact. Real passwords must not be used.
-
-Before adding more templates or any execution endpoint, require a separate
-rootless worker with no network, secrets, database, Docker socket, host source
-tree, or writable host mounts; pin its image digest and enforce CPU, memory,
-process, output, and time limits.
 
 ## Release artifact contract
 
@@ -92,8 +74,6 @@ In addition to every item above:
 - [ ] email/account verification or an invite-only account policy
 - [ ] password recovery and session revocation strategy
 - [ ] privacy, retention, deletion, and acceptable-use policies
-- [ ] abuse controls and resource quotas for Mentor/SSE
-- [ ] persistent artifact retention/deletion policy and distributed generation quota
 - [ ] legal review for jurisdiction-specific privacy obligations
 
 Until the public internet gate is complete, describe deployments as controlled

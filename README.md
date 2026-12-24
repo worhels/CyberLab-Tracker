@@ -17,7 +17,7 @@
 CyberLab Tracker is a local-first study workload control center for subjects,
 deadlines, lab debt, and submission progress. It combines an ownership-safe
 FastAPI API with a responsive React interface, a ranked Crisis Mode, a list
-calendar, exports, and an optional local Ollama mentor.
+calendar and data exports.
 
 > **Local-first status:** intended for local use. Public internet deployment
 > and hosted-service operation are outside the project scope.
@@ -39,11 +39,7 @@ calendar, exports, and an optional local Ollama mentor.
 - **Secure-by-default auth:** direct bcrypt hashing, fixed HS256 JWT validation,
   required claims, generic login errors, auth rate limiting, and ownership
   filtering for every user-owned resource.
-- **Workspace tools:** JSON/CSV export, persisted theme/language/motion settings,
-  and an optional ownership-bounded CyberMentor backed by local Ollama.
-- **Reviewed AI artifact:** the artifact API turns a strict Ollama specification
-  into an isolated, checksummed bcrypt timing web prototype and downloadable ZIP.
-  The model never receives a shell or arbitrary filesystem access.
+- **Workspace tools:** JSON/CSV export and saved theme, language and motion preferences.
 - **Quality gates:** Ruff, strict Pyright, backend regression tests, strict
   TypeScript, frontend unit tests, ESLint, production build, CodeQL, dependency
   review, and PostgreSQL migration checks.
@@ -56,18 +52,16 @@ calendar, exports, and an optional local Ollama mentor.
 | Data | PostgreSQL 16, SQLAlchemy 2, Alembic |
 | Web | React 19, strict TypeScript, Vite, typed History API router |
 | UI | Framer Motion, Three.js, React Three Fiber, design tokens |
-| Local AI | Ollama, Qwen3-Coder, bounded context, SSE, reviewed artifacts |
 | Tests and CI | Pytest, Pyright, Ruff, Vitest, Playwright, PostgreSQL E2E, GitHub Actions |
 
 ## Quick start
 
-Requirements: Docker Desktop, Node.js 20+, npm, PowerShell, and optionally
-Ollama for CyberMentor (use `-NoOllama` when it is not installed).
+Windows requirements include Docker Desktop, Node.js 20+, npm and PowerShell.
 
 On Windows, double-click `Launch CyberLab.cmd` in the project root. The launcher
-starts Docker Desktop when needed, PostgreSQL, the API, Ollama, and Vite; opens
-the web app; and keeps a compact health dashboard in one console. Runtime logs
-are written to `.dev/logs`. Press `Ctrl+C` to stop the stack.
+starts Docker Desktop if needed, then PostgreSQL, the API and Vite. It opens
+the web app and shows service health in one console. Logs are written to
+`.dev/logs`. Press `Ctrl+C` to stop the stack.
 
 To create a branded `Launch CyberLab` shortcut in the project root:
 
@@ -108,37 +102,8 @@ Useful variants:
 .\scripts\dev.ps1 -SkipInstall
 .\scripts\dev.ps1 -BackendOnly
 .\scripts\dev.ps1 -ResetDb
-.\scripts\dev.ps1 -NoOllama
 .\scripts\dev.ps1 -KeepServices
 ```
-
-The launcher starts Ollama automatically, but it does not download large models
-without explicit confirmation. Install the tested default model once:
-
-```powershell
-ollama pull qwen3-coder:30b
-```
-
-`qwen3-coder:30b` is an 18 GB sparse coding model. On the development machine
-(RTX 3060 Ti 8 GB, 32 GB RAM) the measured cold load was about 47 seconds and
-warm generation was about 22 tokens/second. Keep one model configured for both
-`OLLAMA_MODEL` and `OLLAMA_ARTIFACT_MODEL` to avoid model swaps. The larger
-`qwen3.6:27b` was also evaluated, but at 1.71 tokens/second on this hardware it
-is an optional quality experiment, not the default. Model weights have their
-own upstream license and are not covered by this repository's MIT License.
-
-`OLLAMA_KEEP_ALIVE` defaults to `2h`, so the chat model remains warm between
-requests. The mentor UI streams text as it is generated.
-
-The artifact API supports one intentionally narrow template:
-`bcrypt-timing-web-v1`. It creates a local FastAPI prototype, static UI,
-automated tests, requirements, README, and a hash manifest. Downloaded code is
-never previewed or executed on the CyberLab origin. Use only invented test
-passwords such as `demo-password`; never enter a real credential.
-
-The unified mentor chat also turns explicitly requested fenced code or text
-responses into browser-local downloadable files. These files are displayed in
-the conversation and are never executed by the application.
 
 ## Beta packages
 
@@ -158,12 +123,8 @@ repository remains a controlled beta rather than production SaaS.
 
 ```mermaid
 flowchart LR
-    Browser["React + Vite"] -->|"JWT / JSON / SSE"| API["FastAPI"]
+    Browser["React + Vite"] -->|"JWT / JSON"| API["FastAPI"]
     API -->|"SQLAlchemy"| DB[("PostgreSQL 16")]
-    API -->|"bounded owned context"| Mentor["Mentor intent router"]
-    Mentor -->|"local chat API"| Ollama["Ollama"]
-    Ollama -->|"strict artifact spec"| Renderer["Reviewed bcrypt template"]
-    Renderer -->|"private checksummed ZIP"| API
     Actions["GitHub Actions"] -->|"tests + migration smoke"| API
 ```
 
@@ -193,8 +154,6 @@ python -m pip install -r backend\requirements-dev.txt
 python -m ruff check backend
 pyright
 python -m pytest -q
-$env:RUN_OLLAMA_TESTS="1"
-python -m pytest -m ollama -q
 npm --prefix frontend ci
 npm --prefix frontend test
 npm --prefix frontend run typecheck
@@ -204,9 +163,7 @@ npm --prefix frontend audit
 ```
 
 CI also applies the full Alembic chain to PostgreSQL 16, checks model/migration
-parity, downgrades to base, and upgrades to head again. The Ollama acceptance
-test is opt-in because it requires the 18 GB local model and suitable hardware;
-normal CI uses deterministic mocked model responses.
+parity, downgrades to base, and upgrades to head again.
 
 ## Documentation
 
@@ -227,4 +184,4 @@ The project source is available under the [MIT License](LICENSE). MIT permits
 use, modification, redistribution, sublicensing, and commercial use when the
 copyright and permission notice are retained. A software license does not
 replace deployment security, privacy obligations, trademark review, or
-third-party asset/model license checks.
+third-party asset license checks.

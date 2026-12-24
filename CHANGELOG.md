@@ -6,21 +6,12 @@ All notable changes to CyberLab Tracker are documented here.
 
 ### Added
 
-- A shared, backward-compatible API error envelope for HTTP and Mentor SSE
+- A shared, backward-compatible API error envelope for HTTP
   errors, with stable machine codes and structured validation details.
 - Local Playwright E2E coverage for authentication, registration, subject/task
   creation, Calendar visibility, Settings, and light/dark visual baselines,
   backed by a disposable PostgreSQL 16 database with the full Alembic chain.
-- A fail-closed Mentor artifact verifier that runs the reviewed bcrypt tests in
-  an attested non-root, networkless, read-only, resource-limited container.
 - A dependency-free, typed browser router for the application routes.
-- A CyberMentor Build mode for the reviewed `bcrypt-timing-web-v1` artifact.
-- Strict artifact specification validation, trusted template rendering, atomic
-  per-user storage, SHA-256 manifests, ownership checks, quotas, and authenticated
-  attachment-only ZIP downloads.
-- Backend artifact security/functional regressions, frontend Mentor unit tests,
-  and an opt-in real Ollama acceptance test that executes the reviewed bcrypt
-  prototype with `demo-password`.
 
 ### Changed
 
@@ -30,21 +21,12 @@ All notable changes to CyberLab Tracker are documented here.
   removed obsolete selectors without changing the established UI.
 - Removed React Router and its inapplicable RSC advisory from the dependency
   graph; the direct npm audit now has no known vulnerabilities.
-- Replaced `qwen2.5-coder:7b` with the empirically selected
-  `qwen3-coder:30b` default for both chat and artifact planning.
-- Disabled model thinking in chat payloads, made context length configurable,
-  and honored an explicitly selected Mentor language instead of always
-  auto-detecting it.
-- Updated CyberMentor architecture, API, security, threat-model, roadmap, and
-  setup documentation.
 
-### Security
+### Removed
 
-- The model still has no SQL, repository, shell, or arbitrary filesystem access.
-  Artifact HTML/JavaScript is never rendered on the CyberLab origin, and the
-  product does not execute model output.
-- The bcrypt prototype limits input to 72 UTF-8 bytes, restricts rounds to
-  10–13, redacts invalid password input, and returns no password or digest.
+- Removed the local assistant, file generation and related API routes. Back up
+  any required conversations before applying migration 0008. Downgrading restores
+  the empty table only. Existing files in detached Docker volumes are retained.
 
 ## 0.1.0-beta.1 — July 15, 2026
 
