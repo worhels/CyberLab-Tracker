@@ -46,19 +46,24 @@ export function LoginPage() {
         </header>
 
         <div className="auth-fields">
-          <label className="block">
-            <span className="auth-label">Email</span>
+          <div>
+            <label className="auth-label" htmlFor="login-email">Email</label>
             <input
+              id="login-email"
+              name="email"
               autoComplete="email"
               className="auth-field"
               type="email"
+              placeholder="you@example.com"
+              required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
             />
-          </label>
+          </div>
           <label className="block">
             <span className="auth-label">Password</span>
             <input
+              required
               autoComplete="current-password"
               className="auth-field"
               type="password"
