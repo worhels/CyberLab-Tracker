@@ -2699,6 +2699,8 @@ textarea {
 
   .calendar-task__heading {
     align-items: flex-start;
+    justify-content: flex-start;
+    gap: 0.625rem;
   }
 
   .calendar-task__subject-dot {
@@ -2726,10 +2728,12 @@ textarea {
 
   .calendar-task__subject {
     margin-top: 0.15rem;
+    overflow-wrap: anywhere;
   }
 
   .calendar-task__time {
     flex: 0 0 auto;
+    margin-inline-start: auto;
     font-variant-numeric: tabular-nums;
   }
 
