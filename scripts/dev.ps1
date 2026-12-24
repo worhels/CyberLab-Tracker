@@ -4,7 +4,6 @@ param(
     [switch]$NoSeed,
     [switch]$SkipInstall,
     [switch]$BackendOnly,
-    [switch]$NoOllama,
     [switch]$OpenBrowser,
     [switch]$KeepServices
 )
@@ -24,20 +23,15 @@ $LogDir = Join-Path $RuntimeDir "logs"
 $DockerLogPath = Join-Path $LogDir "docker.log"
 $FrontendLogPath = Join-Path $LogDir "frontend.log"
 $FrontendErrorLogPath = Join-Path $LogDir "frontend-error.log"
-$OllamaLogPath = Join-Path $LogDir "ollama.log"
-$OllamaErrorLogPath = Join-Path $LogDir "ollama-error.log"
 $DependencyMarkerPath = Join-Path $RuntimeDir "frontend-lock.sha256"
 $CleanStopMarkerPath = Join-Path $RuntimeDir "clean-stop"
 $FrontendUrl = "http://127.0.0.1:5173"
 $BackendHealthUrl = "http://127.0.0.1:8000/health"
-$OllamaTagsUrl = "http://127.0.0.1:11434/api/tags"
 
 $script:FrontendProcess = $null
-$script:OllamaProcess = $null
 $script:StackStarted = $false
 $script:StartupCompleted = $false
 $script:StartupFailed = $false
-$script:OllamaStatus = "pending"
 
 function Write-Stage {
     param(
@@ -289,63 +283,6 @@ function Wait-ForEndpoint {
     return $false
 }
 
-function Get-OllamaModels {
-    try {
-        $response = Invoke-RestMethod -Uri $OllamaTagsUrl -TimeoutSec 3
-        return @($response.models | ForEach-Object { $_.name })
-    }
-    catch {
-        return @()
-    }
-}
-
-function Start-Ollama {
-    param([hashtable]$EnvValues)
-
-    if ($NoOllama) {
-        $script:OllamaStatus = "disabled"
-        Write-Stage "Ollama skipped (-NoOllama)" "warn"
-        return
-    }
-
-    $ollamaCommand = Get-Command "ollama" -ErrorAction SilentlyContinue
-    if (-not $ollamaCommand) {
-        $script:OllamaStatus = "unavailable"
-        Write-Stage "Ollama was not found; continuing without CyberMentor" "warn"
-        return
-    }
-
-    if (-not (Test-HttpEndpoint -Uri $OllamaTagsUrl)) {
-        Write-Stage "Starting Ollama"
-        Set-Content -LiteralPath $OllamaLogPath -Value "" -Encoding utf8
-        Set-Content -LiteralPath $OllamaErrorLogPath -Value "" -Encoding utf8
-        $script:OllamaProcess = Start-Process `
-            -FilePath $ollamaCommand.Source `
-            -ArgumentList @("serve") `
-            -WindowStyle Hidden `
-            -RedirectStandardOutput $OllamaLogPath `
-            -RedirectStandardError $OllamaErrorLogPath `
-            -PassThru
-
-        if (-not (Wait-ForEndpoint -Uri $OllamaTagsUrl -TimeoutSeconds 30 -Process $script:OllamaProcess)) {
-            throw "Ollama did not become ready. See $OllamaErrorLogPath"
-        }
-    }
-
-    $chatModel = if ($EnvValues["OLLAMA_MODEL"]) { $EnvValues["OLLAMA_MODEL"] } else { "qwen3-coder:30b" }
-    $artifactModel = if ($EnvValues["OLLAMA_ARTIFACT_MODEL"]) { $EnvValues["OLLAMA_ARTIFACT_MODEL"] } else { $chatModel }
-    $requiredModels = @($chatModel, $artifactModel) | Select-Object -Unique
-    $installedModels = Get-OllamaModels
-    $missingModels = @($requiredModels | Where-Object { $installedModels -notcontains $_ })
-
-    if ($missingModels.Count -gt 0) {
-        throw "Missing Ollama model(s): $($missingModels -join ', '). Install explicitly with: ollama pull <model>"
-    }
-
-    $script:OllamaStatus = "ready"
-    Write-Stage "Ollama ready ($($requiredModels -join ', '))" "ok"
-}
-
 function Ensure-FrontendDependencies {
     if ($SkipInstall) {
         Write-Stage "Frontend dependency check skipped" "warn"
@@ -518,7 +455,6 @@ function Stop-DevelopmentStack {
         }
     }
 
-    Stop-ProcessTree $script:OllamaProcess
     Write-Stage "Stack stopped" "ok"
 }
 
@@ -529,11 +465,6 @@ function Write-ReadyDashboard {
     Write-Stage "Web app     $FrontendUrl" "ok"
     Write-Stage "API         $BackendHealthUrl" "ok"
     Write-Stage "PostgreSQL  healthy" "ok"
-    switch ($script:OllamaStatus) {
-        "ready" { Write-Stage "Ollama      ready" "ok" }
-        "disabled" { Write-Stage "Ollama      disabled" "warn" }
-        default { Write-Stage "Ollama      unavailable" "warn" }
-    }
     Write-Host ""
     Write-Host "  Demo:  demo@cyberlab.dev / password123" -ForegroundColor DarkGray
     Write-Host "  Logs:  $LogDir" -ForegroundColor DarkGray
@@ -560,8 +491,6 @@ try {
 
     Start-DockerEngine
     Write-Stage "Docker Desktop ready" "ok"
-
-    Start-Ollama $envValues
 
     if ($ResetDb) {
         Write-Stage "Resetting the local database volume" "warn"
@@ -644,11 +573,8 @@ catch {
 }
 finally {
     if ((-not $BackendOnly -or $script:StartupFailed) -and
-        ($script:StackStarted -or $script:FrontendProcess -or $script:OllamaProcess)) {
+        ($script:StackStarted -or $script:FrontendProcess)) {
         Stop-DevelopmentStack
-    }
-    elseif (-not $script:StartupCompleted) {
-        Stop-ProcessTree $script:OllamaProcess
     }
 
     if ($script:StartupCompleted -and -not $script:StartupFailed) {
