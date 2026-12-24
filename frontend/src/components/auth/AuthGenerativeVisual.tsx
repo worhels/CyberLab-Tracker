@@ -630,8 +630,8 @@ function selectQuality(reducedMotion: boolean): QualityProfile {
 
 function createMaskTexture(buffer: Uint8Array) {
   const texture = new THREE.DataTexture(buffer, MASK_WIDTH, MASK_HEIGHT, THREE.RGBAFormat)
-  texture.minFilter = THREE.NearestFilter
-  texture.magFilter = THREE.NearestFilter
+  texture.minFilter = THREE.LinearFilter
+  texture.magFilter = THREE.LinearFilter
   texture.wrapS = THREE.ClampToEdgeWrapping
   texture.wrapT = THREE.ClampToEdgeWrapping
   texture.generateMipmaps = false
