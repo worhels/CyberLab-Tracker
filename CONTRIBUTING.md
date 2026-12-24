@@ -2,20 +2,15 @@
 
 ## Development Flow
 
-1. Start from an up-to-date `main` branch.
-2. Create a focused branch:
+1. Choose `frontend` for UI work or `backend` for API and database work.
+2. Sync your branch with `main` before starting a change.
+3. Keep commits scoped and run the relevant checks.
+4. Open a pull request into `main` and wait for CI to pass.
+5. Keep both working branches after the merge.
 
-   ```powershell
-   git switch main
-   git pull
-   git switch -c feature/short-description
-   ```
+See the [branch workflow](docs/BRANCHING.md) for cross-stack changes and sync instructions.
 
-3. Keep commits scoped and readable.
-4. Run the relevant checks before opening a pull request.
-5. Open a pull request into `main`.
-
-## Branch Names
+## Optional Temporary Branches
 
 - `feature/<scope>` for product features
 - `fix/<scope>` for bug fixes

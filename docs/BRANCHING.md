@@ -1,7 +1,7 @@
 # Branching And Release Workflow
 
-This repository uses a small-team workflow that keeps the project readable on
-GitHub while staying lightweight.
+All three permanent branches contain the full project. Their names indicate
+where to start work.
 
 ## Permanent Branches
 
@@ -17,20 +17,15 @@ Rules:
 - do not commit generated files or local logs
 - use clear merge history
 
-### `develop`
+### `frontend` and `backend`
 
-Integration branch for completed work before it reaches `main`.
+Use `frontend` for UI, styling and browser tests. Use `backend` for API,
+database and server changes. Keep a change that requires both layers in
+one PR so that the client and API ship together.
 
-Rules:
+## Optional Temporary Branches
 
-- feature and fix branches target `develop`
-- keep CI passing
-- periodically merge `develop` into `main` when the project is ready for a stable
-  update
-
-## Working Branches
-
-Use one branch per task:
+For independent work that needs isolation, branch from the latest `main`:
 
 - `feature/<scope>` for product features
 - `fix/<scope>` for bug fixes
@@ -46,13 +41,26 @@ chore/repository-hygiene
 
 ## Pull Request Flow
 
-1. Branch from `develop` for normal work.
-2. Make a focused change.
-3. Run relevant checks.
-4. Open a PR into `develop`.
-5. Merge `develop` into `main` for stable release points.
+1. Fetch the latest changes. Switch to the working branch and bring it up
+   to date with its remote and `origin/main`. For example, with a clean worktree:
 
-For urgent fixes, branch from `main` and open the PR directly into `main`.
+   ```powershell
+   git fetch origin
+   git switch frontend
+   git merge --ff-only origin/frontend
+   git merge origin/main
+   ```
+
+2. Make a focused change, run the relevant checks and push the branch.
+3. Open a PR into `main`. Check that its diff contains only the intended work.
+4. Once CI passes, merge with a merge commit to preserve shared history.
+5. Keep `frontend` and `backend`. Delete temporary branches after merging.
+
+## Dependency Updates
+
+Update dependencies manually on the appropriate working branch. Dependabot
+security updates can still open temporary PRs against `main`. Review those
+promptly and remove their branches after merging.
 
 ## Commit Guidelines
 
