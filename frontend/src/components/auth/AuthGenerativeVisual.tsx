@@ -39,30 +39,18 @@ interface QualityProfile {
 
 interface SharedUniforms extends Record<string, THREE.IUniform> {
   uTime: THREE.IUniform<number>
-  uDelta: THREE.IUniform<number>
   uViewport: THREE.IUniform<THREE.Vector2>
   uResolution: THREE.IUniform<THREE.Vector2>
   uDpr: THREE.IUniform<number>
   uMaskTex0: THREE.IUniform<THREE.DataTexture>
   uMaskTex1: THREE.IUniform<THREE.DataTexture>
   uMaskTex2: THREE.IUniform<THREE.DataTexture>
-  uPointer: THREE.IUniform<THREE.Vector2>
-  uPointerSmooth: THREE.IUniform<THREE.Vector2>
-  uPointerVelocity: THREE.IUniform<THREE.Vector2>
-  uParallaxAmp: THREE.IUniform<THREE.Vector2>
-  uRepulseRadius: THREE.IUniform<number>
-  uRepulseStrength: THREE.IUniform<number>
   uDistortGain: THREE.IUniform<number>
-  uCursorGlow: THREE.IUniform<number>
-  uHazeGain: THREE.IUniform<number>
-  uLeftLightBias: THREE.IUniform<number>
-  uVeilAlpha: THREE.IUniform<number>
   uVeilCurlAmp: THREE.IUniform<number>
   uVeilMotion: THREE.IUniform<number>
   uCoreAlpha: THREE.IUniform<number>
   uCoreContrast: THREE.IUniform<number>
   uAccentMix: THREE.IUniform<number>
-  uRibbonBoost: THREE.IUniform<number>
   uRibbonWidth: THREE.IUniform<number>
   uCavityStrength: THREE.IUniform<number>
   uCavitySoftness: THREE.IUniform<number>
@@ -102,7 +90,6 @@ const MASK_HEIGHT = 96
 const RIGHT_RESERVE = 0.72
 const SCULPTURE_SHIFT_X = -0.28
 const MAX_RENDER_DPR = 1.5
-const TARGET_FPS = 60
 const MAX_SCENE_PIXELS = 3840 * 2160
 
 const SPINE_POINTS: Array<[number, number, number]> = [
@@ -713,30 +700,18 @@ function buildMaskTextures(): MaskTextures {
 function createSharedUniforms(textures: MaskTextures, profile: QualityProfile, reducedMotion: boolean): SharedUniforms {
   return {
     uTime: { value: 0 },
-    uDelta: { value: 0 },
     uViewport: { value: new THREE.Vector2(2, 2) },
     uResolution: { value: new THREE.Vector2(1, 1) },
     uDpr: { value: Math.min(profile.dpr, MAX_RENDER_DPR) },
     uMaskTex0: { value: textures.tex0 },
     uMaskTex1: { value: textures.tex1 },
     uMaskTex2: { value: textures.tex2 },
-    uPointer: { value: new THREE.Vector2(0, 0) },
-    uPointerSmooth: { value: new THREE.Vector2(0, 0) },
-    uPointerVelocity: { value: new THREE.Vector2(0, 0) },
-    uParallaxAmp: { value: new THREE.Vector2(0.035, 0.022) },
-    uRepulseRadius: { value: reducedMotion ? 0.001 : 0.11 },
-    uRepulseStrength: { value: reducedMotion ? 0 : 0.02 },
-    uDistortGain: { value: reducedMotion ? 0.002 : 0.026 },
-    uCursorGlow: { value: reducedMotion ? 0.02 : 0.06 },
-    uHazeGain: { value: 0.82 },
-    uLeftLightBias: { value: 0.29 },
-    uVeilAlpha: { value: 0.19 },
+    uDistortGain: { value: reducedMotion ? 0 : 0.006 },
     uVeilCurlAmp: { value: 0.014 },
     uVeilMotion: { value: reducedMotion ? 0.02 : 0.16 },
     uCoreAlpha: { value: 0.68 },
     uCoreContrast: { value: 1.34 },
     uAccentMix: { value: 0.08 },
-    uRibbonBoost: { value: 0.24 },
     uRibbonWidth: { value: 0.036 },
     uCavityStrength: { value: 0.84 },
     uCavitySoftness: { value: 0.12 },
@@ -1420,30 +1395,17 @@ function MotionController({
   ratio,
   uniforms,
   reducedMotion,
-  groupRef,
-  tick,
 }: {
+  ratio: number
   uniforms: SharedUniforms
   reducedMotion: boolean
-  groupRef: React.RefObject<THREE.Group | null>
-  tick: number
-  ratio: number
 }) {
   const { invalidate } = useThree()
-  const pointer = useThree((state) => state.pointer)
   const viewport = useThree((state) => state.viewport)
   const size = useThree((state) => state.size)
-  const previousSmooth = useRef(new THREE.Vector2(0, 0))
-  const velocityTarget = useRef(new THREE.Vector2(0, 0))
-  const elapsedTime = useRef(0)
-
-  useEffect(() => {
-    elapsedTime.current = 0
-  }, [uniforms])
-
   useEffect(() => {
     invalidate()
-  }, [invalidate, reducedMotion, tick])
+  }, [invalidate, reducedMotion, uniforms])
 
   useEffect(() => {
     uniforms.uResolution.value.set(size.width, size.height)
@@ -1452,29 +1414,7 @@ function MotionController({
   }, [size.height, size.width, uniforms, ratio, viewport.height, viewport.width])
 
   useFrame((_, delta) => {
-    const frameDelta = Math.min(delta, 0.05)
-    const decayA = 1 - Math.exp(-frameDelta * 12)
-    const decayB = 1 - Math.exp(-frameDelta * 18)
-    elapsedTime.current += frameDelta
-    uniforms.uTime.value = elapsedTime.current
-    uniforms.uDelta.value = frameDelta
-    uniforms.uPointer.value.set(pointer.x, pointer.y)
-
-    const smooth = uniforms.uPointerSmooth.value
-    smooth.x += (pointer.x - smooth.x) * decayA
-    smooth.y += (pointer.y - smooth.y) * decayA
-
-    velocityTarget.current.copy(smooth).sub(previousSmooth.current).multiplyScalar(1 / Math.max(frameDelta, 1e-4))
-    const velocity = uniforms.uPointerVelocity.value
-    velocity.x += (velocityTarget.current.x - velocity.x) * decayB
-    velocity.y += (velocityTarget.current.y - velocity.y) * decayB
-    previousSmooth.current.copy(smooth)
-
-    if (groupRef.current) {
-      const amp = uniforms.uParallaxAmp.value
-      groupRef.current.position.x = smooth.x * amp.x
-      groupRef.current.position.y = smooth.y * amp.y
-    }
+    if (!reducedMotion) uniforms.uTime.value += Math.min(delta, 0.08)
   })
 
   return null
@@ -1495,14 +1435,11 @@ function AuthMeshScene({
   mode,
   profile,
   reducedMotion,
-  tick,
 }: {
   mode: AuthMode
   profile: QualityProfile
   reducedMotion: boolean
-  tick: number
 }) {
-  const groupRef = useRef<THREE.Group>(null)
   const viewport = useThree((state) => state.viewport)
 
   const textures = useMemo(() => buildMaskTextures(), [])
@@ -1543,8 +1480,8 @@ function AuthMeshScene({
   return (
     <>
       <OrthoLock />
-      <MotionController ratio={ratio} uniforms={uniforms} reducedMotion={reducedMotion} groupRef={groupRef} tick={tick} />
-      <group ref={groupRef} scale={[xScale, 1, 1]}>
+      <MotionController ratio={ratio} uniforms={uniforms} reducedMotion={reducedMotion} />
+      <group scale={[xScale, 1, 1]}>
         <BackgroundPlane uniforms={uniforms} />
         <WideLineSegments positions={curves.atmosphere} color="#9a9a9d" linewidth={0.78} opacity={0.22} renderOrder={1} />
         <WideLineSegments positions={curves.terminals} color="#dddddf" linewidth={1.08} opacity={0.34} renderOrder={1} />
@@ -1564,14 +1501,6 @@ function AuthMeshScene({
 export function AuthGenerativeVisual({ mode }: AuthGenerativeVisualProps) {
   const reducedMotion = usePrefersReducedMotion()
   const profile = useMemo(() => selectQuality(reducedMotion), [reducedMotion])
-  const [tick, setTick] = useState(0)
-
-  useEffect(() => {
-    if (reducedMotion) return
-    const id = setInterval(() => setTick((value) => value + 1), 1000 / TARGET_FPS)
-    return () => clearInterval(id)
-  }, [reducedMotion])
-
   const dprMax = Math.min(
     MAX_RENDER_DPR,
     profile.dpr,
@@ -1585,7 +1514,7 @@ export function AuthGenerativeVisual({ mode }: AuthGenerativeVisualProps) {
         orthographic
         dpr={[1, dprMax]}
         performance={{ min: 0.5, debounce: 200 }}
-        frameloop="demand"
+        frameloop={reducedMotion ? 'demand' : 'always'}
         gl={{ alpha: true, antialias: false, powerPreference: 'default' }}
         onCreated={({ gl }) => {
           gl.setPixelRatio(Math.min(gl.getPixelRatio(), MAX_RENDER_DPR))
@@ -1593,7 +1522,7 @@ export function AuthGenerativeVisual({ mode }: AuthGenerativeVisualProps) {
           gl.outputColorSpace = THREE.SRGBColorSpace
         }}
       >
-        <AuthMeshScene mode={mode} profile={profile} reducedMotion={reducedMotion} tick={tick} />
+        <AuthMeshScene mode={mode} profile={profile} reducedMotion={reducedMotion} />
       </Canvas>
       <div className="auth-generative-vignette" />
     </div>
