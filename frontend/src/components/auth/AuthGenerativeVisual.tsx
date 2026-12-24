@@ -35,7 +35,6 @@ interface QualityProfile {
   lowerMeshLinks: number
   atmosphericArcs: number
   bloom: boolean
-  chromatic: boolean
 }
 
 interface SharedUniforms extends Record<string, THREE.IUniform> {
@@ -103,8 +102,8 @@ const MASK_HEIGHT = 96
 const RIGHT_RESERVE = 0.72
 const SCULPTURE_SHIFT_X = -0.28
 const MAX_RENDER_DPR = 1.5
-const BLOOM_BUFFER_SIZE = 512
 const TARGET_FPS = 60
+const MAX_SCENE_PIXELS = 3840 * 2160
 
 const SPINE_POINTS: Array<[number, number, number]> = [
   [0.60, -0.22, 0.08],
@@ -137,7 +136,6 @@ const QUALITY_PRESETS: Record<QualityTier, Omit<QualityProfile, 'tier'>> = {
     lowerMeshLinks: 460,
     atmosphericArcs: 64,
     bloom: true,
-    chromatic: true,
   },
   mid: {
     dpr: 1.25,
@@ -153,7 +151,6 @@ const QUALITY_PRESETS: Record<QualityTier, Omit<QualityProfile, 'tier'>> = {
     lowerMeshLinks: 240,
     atmosphericArcs: 24,
     bloom: true,
-    chromatic: false,
   },
   low: {
     dpr: 1,
@@ -169,7 +166,6 @@ const QUALITY_PRESETS: Record<QualityTier, Omit<QualityProfile, 'tier'>> = {
     lowerMeshLinks: 160,
     atmosphericArcs: 12,
     bloom: false,
-    chromatic: false,
   },
 }
 
@@ -625,7 +621,6 @@ function selectQuality(reducedMotion: boolean): QualityProfile {
     lowerMeshLinks: Math.floor(preset.lowerMeshLinks * 0.5),
     atmosphericArcs: Math.floor(preset.atmosphericArcs * 0.5),
     bloom: false,
-    chromatic: false,
   }
 }
 
@@ -1356,98 +1351,73 @@ function LowerNodeMesh({ geometry, uniforms }: { geometry: THREE.InstancedBuffer
   )
 }
 
-function ComposerLayer({ profile, reducedMotion }: { profile: QualityProfile; reducedMotion: boolean }) {
-  const { gl, scene, camera, size, viewport } = useThree()
+function ComposerLayer({ profile, ratio }: { profile: QualityProfile; ratio: number }) {
+  const { gl, scene, camera, size, invalidate } = useThree()
   const composerRef = useRef<EffectComposer | null>(null)
-  const bloomRef = useRef<UnrealBloomPass | null>(null)
-  const postPassRef = useRef<ShaderPass | null>(null)
-  const fxaaRef = useRef<ShaderPass | null>(null)
-  const postTimeRef = useRef(0)
 
   useEffect(() => {
-    if (reducedMotion && !profile.bloom) return
     const composer = new EffectComposer(gl)
+    const width = Math.round(size.width * ratio)
+    const height = Math.round(size.height * ratio)
+    const context = gl.getContext()
+    const supported: number[] = context instanceof WebGL2RenderingContext
+      ? Array.from(context.getInternalformatParameter(context.RENDERBUFFER, context.RGBA16F, context.SAMPLES))
+      : []
+    const limit = width * height > 4_000_000 ? 2 : 4
+    const samples = Math.max(0, ...supported.filter(value => value > 1 && value <= limit))
+
+    // RenderPass and bloom use the scene buffer. Post and output swap twice per frame.
+    composer.readBuffer.samples = samples
+    composer.readBuffer.depthBuffer = false
+    composer.writeBuffer.depthBuffer = false
+    composer.setPixelRatio(ratio)
+    composer.setSize(size.width, size.height)
     composer.addPass(new RenderPass(scene, camera))
 
     if (profile.bloom) {
-      const bloom = new UnrealBloomPass(
-        new THREE.Vector2(BLOOM_BUFFER_SIZE, BLOOM_BUFFER_SIZE),
-        profile.tier === 'high' ? 0.52 : 0.38,
-        0.28,
-        0.79,
-      )
-      bloom.setSize(BLOOM_BUFFER_SIZE, BLOOM_BUFFER_SIZE)
+      const scale = Math.min(1, 960 / Math.max(width, height))
+      const bloomSize = new THREE.Vector2(Math.round(width * scale), Math.round(height * scale))
+      const bloom = new UnrealBloomPass(bloomSize, 0.24, 0.24, 0.92)
       composer.addPass(bloom)
-      bloomRef.current = bloom
+      bloom.setSize(bloomSize.x, bloomSize.y)
     }
 
     const postPass = new ShaderPass({
       uniforms: {
         tDiffuse: { value: null },
-        uTime: { value: 0 },
-        uResolution: { value: new THREE.Vector2(size.width, size.height) },
-        uGrain: { value: reducedMotion ? 0.028 : 0.048 },
+        uResolution: { value: new THREE.Vector2(width, height) },
+        uGrain: { value: 0.0015 },
         uVignette: { value: 0.23 },
-        uChromatic: { value: profile.chromatic ? 0.00075 : 0 },
       },
       vertexShader: POST_VERTEX,
       fragmentShader: POST_FRAGMENT,
     })
     composer.addPass(postPass)
-    postPassRef.current = postPass
-
     composer.addPass(new OutputPass())
-    const fxaa = new ShaderPass(FXAAShader)
-    composer.addPass(fxaa)
-    fxaaRef.current = fxaa
+    if (!samples) {
+      const fxaa = new ShaderPass(FXAAShader)
+      fxaa.material.uniforms.resolution.value.set(1 / width, 1 / height)
+      composer.addPass(fxaa)
+    }
 
     composerRef.current = composer
+    invalidate()
     return () => {
+      for (const pass of composer.passes) pass.dispose()
       composer.dispose()
       composerRef.current = null
-      bloomRef.current = null
-      postPassRef.current = null
-      fxaaRef.current = null
     }
-  }, [camera, gl, profile.bloom, profile.chromatic, profile.tier, reducedMotion, scene, size.height, size.width])
-
-  useEffect(() => {
-    if (!composerRef.current) return
-    const pixelRatio = Math.min(viewport.dpr, profile.dpr, MAX_RENDER_DPR)
-    composerRef.current.setPixelRatio(pixelRatio)
-    composerRef.current.setSize(size.width, size.height)
-    bloomRef.current?.setSize(BLOOM_BUFFER_SIZE, BLOOM_BUFFER_SIZE)
-    const fxaa = fxaaRef.current
-    if (fxaa) {
-      const resolutionUniform = fxaa.material.uniforms.resolution
-      if (resolutionUniform?.value) {
-        resolutionUniform.value.set(1 / (size.width * pixelRatio), 1 / (size.height * pixelRatio))
-      }
-    }
-    const postPass = postPassRef.current
-    if (postPass) {
-      const resolution = postPass.material.uniforms.uResolution
-      if (resolution?.value) {
-        resolution.value.set(size.width, size.height)
-      }
-    }
-  }, [profile.dpr, size.height, size.width, viewport.dpr])
+  }, [camera, gl, invalidate, profile.bloom, ratio, scene, size.height, size.width])
 
   useFrame((_, delta) => {
-    if (!composerRef.current) return
-    const frameDelta = Math.min(delta, 0.05)
-    const postPass = postPassRef.current
-    if (postPass) {
-      postTimeRef.current += frameDelta
-      postPass.material.uniforms.uTime.value = postTimeRef.current
-    }
-    composerRef.current.render(frameDelta)
+    composerRef.current?.render(Math.min(delta, 0.05))
   }, 1)
 
   return null
 }
 
 function MotionController({
+  ratio,
   uniforms,
   reducedMotion,
   groupRef,
@@ -1457,6 +1427,7 @@ function MotionController({
   reducedMotion: boolean
   groupRef: React.RefObject<THREE.Group | null>
   tick: number
+  ratio: number
 }) {
   const { invalidate } = useThree()
   const pointer = useThree((state) => state.pointer)
@@ -1477,8 +1448,8 @@ function MotionController({
   useEffect(() => {
     uniforms.uResolution.value.set(size.width, size.height)
     uniforms.uViewport.value.set(viewport.width, viewport.height)
-    uniforms.uDpr.value = Math.min(viewport.dpr, MAX_RENDER_DPR)
-  }, [size.height, size.width, uniforms, viewport.dpr, viewport.height, viewport.width])
+    uniforms.uDpr.value = ratio
+  }, [size.height, size.width, uniforms, ratio, viewport.height, viewport.width])
 
   useFrame((_, delta) => {
     const frameDelta = Math.min(delta, 0.05)
@@ -1551,12 +1522,28 @@ function AuthMeshScene({
     }
   }, [lowerNodes.geometry, particles, textures.tex0, textures.tex1, textures.tex2])
 
+  const size = useThree((state) => state.size)
+  const [nativeOnly, setNativeOnly] = useState(false)
+  const slowFrames = useRef(0)
+  const budgetRatio = Math.max(1, Math.sqrt(MAX_SCENE_PIXELS / Math.max(1, size.width * size.height)))
+  const nativeRatio = Math.min(viewport.dpr, profile.dpr, budgetRatio)
+  const ratio = nativeOnly || profile.tier === 'low'
+    ? nativeRatio
+    : Math.min(2, budgetRatio)
+
+  // Sustained slow frames trigger one downgrade, avoiding oscillation or repeated allocations.
+  useFrame((_, delta) => {
+    if (ratio <= nativeRatio || reducedMotion) return
+    slowFrames.current = delta > 0.022 ? slowFrames.current + 1 : Math.max(0, slowFrames.current - 1)
+    if (slowFrames.current >= 30) setNativeOnly(true)
+  })
+
   const xScale = viewport.aspect
 
   return (
     <>
       <OrthoLock />
-      <MotionController uniforms={uniforms} reducedMotion={reducedMotion} groupRef={groupRef} tick={tick} />
+      <MotionController ratio={ratio} uniforms={uniforms} reducedMotion={reducedMotion} groupRef={groupRef} tick={tick} />
       <group ref={groupRef} scale={[xScale, 1, 1]}>
         <BackgroundPlane uniforms={uniforms} />
         <WideLineSegments positions={curves.atmosphere} color="#9a9a9d" linewidth={0.78} opacity={0.22} renderOrder={1} />
@@ -1569,7 +1556,7 @@ function AuthMeshScene({
         <ParticleCloud geometry={particles} uniforms={uniforms} />
         <LowerNodeMesh geometry={lowerNodes.geometry} uniforms={uniforms} />
       </group>
-      <ComposerLayer profile={profile} reducedMotion={reducedMotion} />
+      <ComposerLayer profile={profile} ratio={ratio} />
     </>
   )
 }
