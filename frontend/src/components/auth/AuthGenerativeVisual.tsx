@@ -1350,11 +1350,20 @@ function AuthMeshScene({
   }, [lowerNodes, particles, textures.tex0, textures.tex1, textures.tex2])
 
   const size = useThree((state) => state.size)
+  const [nativeOnly, setNativeOnly] = useState(false)
+  const slowFrames = useRef(0)
   const budgetRatio = Math.max(1, Math.sqrt(MAX_SCENE_PIXELS / Math.max(1, size.width * size.height)))
   const nativeRatio = Math.min(viewport.dpr, profile.dpr, budgetRatio)
-  const ratio = profile.tier === 'low'
+  const ratio = nativeOnly || profile.tier === 'low'
     ? nativeRatio
     : Math.min(2, budgetRatio)
+
+  // Sustained slow frames trigger one downgrade, avoiding oscillation or repeated allocations.
+  useFrame((_, delta) => {
+    if (ratio <= nativeRatio || reducedMotion) return
+    slowFrames.current = delta > 0.022 ? slowFrames.current + 1 : Math.max(0, slowFrames.current - 1)
+    if (slowFrames.current >= 30) setNativeOnly(true)
+  })
 
   const xScale = viewport.aspect
 
