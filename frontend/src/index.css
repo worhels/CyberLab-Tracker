@@ -2055,86 +2055,53 @@ textarea {
     display: none;
   }
 
-  .auth-panel {
-    align-items: center;
-    justify-content: center;
-    padding: 1.15rem;
-    overflow: hidden;
-  }
-
-  .auth-card {
-    width: calc(100vw - 2.3rem);
-    max-width: 440px;
-    padding: 1.25rem;
-  }
 }
 
 .trigger-question-wrap {
   position: absolute;
-  top: clamp(1.1rem, 2.7vh, 2.35rem);
-  left: clamp(34rem, 56vw, 44rem);
-  right: clamp(0.75rem, 2vw, 2rem);
   z-index: 9;
-  display: grid;
-  max-width: none;
-  justify-items: start;
+  top: clamp(1.1rem, 2.7vh, 2.35rem);
+  left: 37.5%;
+  right: 3%;
   pointer-events: none;
-  transform: translateX(clamp(0.4rem, 0.75vw, 1rem));
 }
 
 .trigger-question {
-  max-width: none;
-  margin: 0;
-  color: rgba(242, 240, 234, 0);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: clamp(0.72rem, 0.88vw, 0.9rem);
-  font-weight: 520;
-  letter-spacing: 0.035em;
-  line-height: 1.35;
-  text-align: left;
-  white-space: nowrap;
-  text-transform: none;
+  color: rgb(242 240 234 / 48%);
+  font: 500 0.875rem/1.5 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.018em;
+  text-shadow: 0 1px 4px rgb(0 0 0 / 90%);
+  text-wrap: pretty;
   opacity: 0;
-  filter: blur(2px);
-  text-shadow:
-    0 0 18px rgba(242, 240, 234, 0.14),
-    0 0 42px rgba(242, 240, 234, 0.07);
-  transition:
-    color 900ms ease,
-    opacity 900ms ease,
-    filter 900ms ease,
-    transform 900ms ease;
-  transform: translate3d(0, -0.25rem, 0);
+  transition: opacity 900ms ease;
 }
 
 .trigger-question--visible {
-  color: rgba(242, 240, 234, 0.46);
   opacity: 1;
-  filter: blur(0);
-  transform: translate3d(0, 0, 0);
 }
 
-@media (max-width: 1199px) {
-  .trigger-question-wrap {
-    left: clamp(26rem, 50vw, 34rem);
-    right: 0.75rem;
+@media (prefers-reduced-motion: reduce) {
+  .trigger-question {
+    transition: none;
   }
 }
 
 @media (max-width: 899px) {
+  .auth-panel {
+    margin-inline: auto;
+    width: min(calc(100% - 2rem), var(--auth-width));
+    padding-block: 7rem 2rem;
+  }
+
   .trigger-question-wrap {
-    top: 1rem;
-    left: clamp(18rem, 44vw, 26rem);
-    right: 0.75rem;
-    justify-items: start;
+    inset: 1.25rem 1rem auto;
+    text-align: center;
   }
 
   .trigger-question {
-    text-align: left;
-  }
-
-  .trigger-question {
-    font-size: 0.72rem;
+    font-size: 0.8125rem;
+    text-wrap: balance;
+    color: rgb(242 240 234 / 60%);
   }
 }
 
