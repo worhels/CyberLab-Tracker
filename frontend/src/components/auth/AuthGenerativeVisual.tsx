@@ -60,6 +60,12 @@ interface MaskTextures {
 
 type ThreadStyle = 'silk' | 'braid' | 'veil'
 
+function getThreadStyle(): ThreadStyle {
+  if (typeof window === 'undefined') return 'silk'
+  const style = new URLSearchParams(window.location.search).get('threads')
+  return style === 'braid' || style === 'veil' ? style : 'silk'
+}
+
 const MASK_WIDTH = 64
 const MASK_HEIGHT = 96
 const RIGHT_RESERVE = 0.72
@@ -1380,6 +1386,7 @@ function AuthMeshScene({
 }
 
 export function AuthGenerativeVisual({ mode }: AuthGenerativeVisualProps) {
+  const style = getThreadStyle()
   const reducedMotion = usePrefersReducedMotion()
   const profile = useMemo(() => selectQuality(reducedMotion), [reducedMotion])
   const dprMax = Math.min(
@@ -1403,7 +1410,7 @@ export function AuthGenerativeVisual({ mode }: AuthGenerativeVisualProps) {
           gl.outputColorSpace = THREE.SRGBColorSpace
         }}
       >
-        <AuthMeshScene style="silk" mode={mode} profile={profile} reducedMotion={reducedMotion} />
+        <AuthMeshScene style={style} mode={mode} profile={profile} reducedMotion={reducedMotion} />
       </Canvas>
       <div className="auth-generative-vignette" />
     </div>
