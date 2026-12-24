@@ -1303,11 +1303,18 @@ function CrestLine2Group({ polylines, color, linewidth, opacity, renderOrder }: 
   return <primitive object={group} />
 }
 
+// R3F copies individual uniform descriptors when applied as props. Keep the shared clock by reference.
+function bindSceneUniforms(uniforms: SharedUniforms) {
+  return (material: THREE.ShaderMaterial) => {
+    material.uniforms = uniforms
+  }
+}
+
 function BackgroundPlane({ uniforms }: { uniforms: SharedUniforms }) {
   return (
     <mesh position={[0, 0, -0.6]} frustumCulled={false} renderOrder={0}>
       <planeGeometry args={[6, 4]} />
-      <shaderMaterial uniforms={uniforms} vertexShader={FULLSCREEN_VERTEX} fragmentShader={BACKGROUND_FRAGMENT} depthWrite={false} depthTest={false} />
+      <shaderMaterial onUpdate={bindSceneUniforms(uniforms)} vertexShader={FULLSCREEN_VERTEX} fragmentShader={BACKGROUND_FRAGMENT} depthWrite={false} depthTest={false} />
     </mesh>
   )
 }
@@ -1316,7 +1323,7 @@ function ParticleCloud({ geometry, uniforms }: { geometry: THREE.BufferGeometry;
   return (
     <points geometry={geometry} frustumCulled={false} renderOrder={2}>
       <shaderMaterial
-        uniforms={uniforms}
+        onUpdate={bindSceneUniforms(uniforms)}
         vertexShader={POINT_VERTEX}
         fragmentShader={POINT_FRAGMENT}
         transparent
@@ -1331,7 +1338,7 @@ function ParticleCloud({ geometry, uniforms }: { geometry: THREE.BufferGeometry;
 function LowerNodeMesh({ geometry, uniforms }: { geometry: THREE.InstancedBufferGeometry; uniforms: SharedUniforms }) {
   return (
     <mesh geometry={geometry} frustumCulled={false} renderOrder={6}>
-      <shaderMaterial uniforms={uniforms} vertexShader={NODE_VERTEX} fragmentShader={NODE_FRAGMENT} transparent depthWrite={false} depthTest={true} blending={THREE.NormalBlending} />
+      <shaderMaterial onUpdate={bindSceneUniforms(uniforms)} vertexShader={NODE_VERTEX} fragmentShader={NODE_FRAGMENT} transparent depthWrite={false} depthTest={true} blending={THREE.NormalBlending} />
     </mesh>
   )
 }
