@@ -352,8 +352,8 @@ varying float vGroup;
 
 void main() {
   float d = distance(gl_PointCoord, vec2(0.5));
-  float disc = 1.0 - smoothstep(0.2, 0.5, d);
-  float rim = smoothstep(0.42, 0.08, d) * 0.18;
+  float disc = 1.0 - smoothstep(0.02, 0.5, d);
+  float rim = (1.0 - smoothstep(0.08, 0.42, d)) * 0.18;
   float alpha = disc * vAlpha;
   if (alpha < 0.003) discard;
 
