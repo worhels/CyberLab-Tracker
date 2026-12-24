@@ -14,7 +14,7 @@ If GitHub CLI is installed and authenticated, run:
 Description:
 
 ```text
-Local-first study workload control center with FastAPI, React, PostgreSQL, Crisis Mode, Calendar, and optional local AI.
+Local-first study workload control center with FastAPI, React, PostgreSQL, Crisis Mode, and Calendar.
 ```
 
 Website:

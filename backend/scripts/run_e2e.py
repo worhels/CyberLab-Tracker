@@ -75,7 +75,6 @@ def main() -> None:
             f"@127.0.0.1:{postgres_port}/{POSTGRES_DATABASE}"
         )
         os.environ["JWT_SECRET_KEY"] = "e2e-only-secret-key-that-is-longer-than-thirty-two-bytes"
-        os.environ["OLLAMA_WARMUP_ENABLED"] = "false"
         os.environ["CORS_ORIGINS"] = '["http://127.0.0.1:4173"]'
 
         subprocess.run(

@@ -22,7 +22,6 @@ Status markers reflect the implementation and automated checks in this branch.
 - [x] PostgreSQL migration upgrade/parity/downgrade/upgrade job
 - [x] Dependency audit, dependency review, and CodeQL
 - [x] Architecture, API, development, security, and threat-model docs
-- [x] Local Qwen3-Coder Mentor with a reviewed, checksummed bcrypt artifact workflow
 
 ## Phase 0: Security And Contract Hardening
 
@@ -42,7 +41,7 @@ Status markers reflect the implementation and automated checks in this branch.
 - [x] Normalize accepted task datetimes to timezone-aware UTC
 - [x] Reject timezone-naive task datetimes
 - [x] Reject explicit `null` for required patch fields while preserving documented clears
-- [x] Keep subject, task, dashboard, export, and mentor queries user-scoped
+- [x] Keep subject, task, dashboard and export queries user-scoped
 - [x] Cover cross-user subject and task access with regression tests
 - [x] Include active overdue workload in Crisis debt calculations
 - [x] Standardize the response envelope for all API errors
@@ -69,17 +68,6 @@ Status markers reflect the implementation and automated checks in this branch.
 - [x] Remove obsolete UI selectors without changing the current visual design
 
 ## Phase 2: Daily-use Features
-
-### CyberMentor Reliability And Reviewed Artifacts
-
-- [x] Replace the undersized default model with tested `qwen3-coder:30b`
-- [x] Disable implicit thinking for predictable chat latency and pass the selected UI language
-- [x] Keep chat ownership-scoped and separate from task execution
-- [x] Add Build mode for the reviewed `bcrypt-timing-web-v1` template
-- [x] Validate a closed model specification and prevent model-selected paths or commands
-- [x] Store immutable per-user artifacts with atomic writes, hashes, quotas, and authenticated ZIP download
-- [x] Add mocked regression coverage plus an opt-in real Ollama acceptance test
-- [x] Implement a fail-closed, non-root, networkless verifier for the reviewed bcrypt template
 
 ### Task Workflow
 
@@ -116,7 +104,6 @@ Status markers reflect the implementation and automated checks in this branch.
 - Import from JSON/CSV and archived completed work
 - Bulk operations, task templates, command palette, and keyboard shortcuts
 - Advanced workload charts and accessibility audits
-- Additional reviewed Mentor templates after sandbox and abuse-control work
 
 ## Deliberately Out Of Scope For The Local Version
 
@@ -126,7 +113,6 @@ Status markers reflect the implementation and automated checks in this branch.
 - WebSocket real-time collaboration
 - Native mobile applications
 - External calendar synchronization
-- Arbitrary AI repository editing, shell access, or execution inside the API container
 
 ## Definition Of Done
 

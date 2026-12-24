@@ -37,7 +37,7 @@ In scope:
 - authentication and JWT validation;
 - password hashing and rate-limit bypass;
 - IDOR or cross-user data access;
-- export/settings/Mentor ownership failures;
+- export and settings ownership failures;
 - injection or unsafe execution;
 - secret exposure from repository code or workflows;
 - dependency or migration paths that compromise user data.
@@ -47,7 +47,6 @@ Out of scope:
 - denial-of-service testing against a maintainer-hosted instance;
 - social engineering;
 - attacks requiring access to the user's already-compromised machine;
-- issues only in optional third-party Ollama models;
 - missing enterprise features already documented as beta limitations.
 
 ## Deployment posture

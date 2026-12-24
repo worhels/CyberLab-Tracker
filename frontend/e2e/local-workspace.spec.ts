@@ -64,7 +64,9 @@ test('creates a local subject and task and exposes them across workspace views',
   await createItemForm.getByRole('button', { name: 'Create task' }).click()
 
   await page.goto('/tasks')
-  await expect(page.getByRole('button', { name: taskTitle, exact: true })).toBeVisible()
+  const taskRow = page.getByRole('row').filter({ hasText: taskTitle })
+  await expect(taskRow.getByText(taskTitle, { exact: true })).toBeVisible()
+  await expect(taskRow.getByText(subjectName, { exact: true })).toBeVisible()
 
   await page.goto('/calendar')
   await expect(page.getByText(taskTitle, { exact: true })).toBeVisible()
