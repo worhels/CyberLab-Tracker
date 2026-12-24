@@ -772,8 +772,11 @@ function usePrefersReducedMotion() {
   return reducedMotion
 }
 
+const KNOT_OFFSET = 0.052
+
 function buildParticleGeometry(mode: AuthMode, profile: QualityProfile, spine: THREE.CatmullRomCurve3) {
   const random = createRandom(mode === 'login' ? 30497 : 97813)
+  const knotX = spine.getPointAt(0.5).x + KNOT_OFFSET
   const total = profile.surfaceParticles + profile.coreParticles + profile.dustParticles + profile.highlightParticles
 
   const position = new Float32Array(total * 3)
@@ -853,6 +856,8 @@ function buildParticleGeometry(mode: AuthMode, profile: QualityProfile, spine: T
         point.x -= 0.06 + random() * 0.08
         point.y += (random() - 0.5) * 0.06
       }
+      const pinch = gaussian(t - 0.5, 0, 0.085)
+      point.x = THREE.MathUtils.lerp(point.x, knotX, 0.92 * pinch)
       const screen = toScreen(point)
       const reserve = reserveWeight(screen.x)
       if (screen.x > RIGHT_RESERVE + 0.16 || random() < reserve * 0.985) continue
