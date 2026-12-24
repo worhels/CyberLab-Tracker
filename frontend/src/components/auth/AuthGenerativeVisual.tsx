@@ -425,9 +425,9 @@ void main() {
   vec2 centered = vUv - 0.5;
   float d = length(centered);
   float core = 1.0 - smoothstep(0.08, 0.48, d);
-  float ring = smoothstep(0.48, 0.18, d) * 0.32;
-  float alpha = (core + ring) * vAlpha;
-  if (alpha < 0.02) discard;
+  float ring = (1.0 - smoothstep(0.18, 0.48, d)) * 0.32;
+  float alpha = (core + ring) * vAlpha * 0.82;
+  if (alpha < 0.001) discard;
 
   vec3 darkNode = vec3(0.06, 0.06, 0.065);
   vec3 highlight = vec3(0.82, 0.82, 0.84);
