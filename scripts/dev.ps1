@@ -37,6 +37,7 @@ $script:OllamaProcess = $null
 $script:StackStarted = $false
 $script:StartupCompleted = $false
 $script:StartupFailed = $false
+$script:OllamaStatus = "pending"
 
 function Write-Stage {
     param(
@@ -302,13 +303,16 @@ function Start-Ollama {
     param([hashtable]$EnvValues)
 
     if ($NoOllama) {
+        $script:OllamaStatus = "disabled"
         Write-Stage "Ollama skipped (-NoOllama)" "warn"
         return
     }
 
     $ollamaCommand = Get-Command "ollama" -ErrorAction SilentlyContinue
     if (-not $ollamaCommand) {
-        throw "Ollama was not found. Install it or run with -NoOllama."
+        $script:OllamaStatus = "unavailable"
+        Write-Stage "Ollama was not found; continuing without CyberMentor" "warn"
+        return
     }
 
     if (-not (Test-HttpEndpoint -Uri $OllamaTagsUrl)) {
@@ -338,6 +342,7 @@ function Start-Ollama {
         throw "Missing Ollama model(s): $($missingModels -join ', '). Install explicitly with: ollama pull <model>"
     }
 
+    $script:OllamaStatus = "ready"
     Write-Stage "Ollama ready ($($requiredModels -join ', '))" "ok"
 }
 
@@ -524,11 +529,10 @@ function Write-ReadyDashboard {
     Write-Stage "Web app     $FrontendUrl" "ok"
     Write-Stage "API         $BackendHealthUrl" "ok"
     Write-Stage "PostgreSQL  healthy" "ok"
-    if ($NoOllama) {
-        Write-Stage "Ollama      disabled" "warn"
-    }
-    else {
-        Write-Stage "Ollama      ready" "ok"
+    switch ($script:OllamaStatus) {
+        "ready" { Write-Stage "Ollama      ready" "ok" }
+        "disabled" { Write-Stage "Ollama      disabled" "warn" }
+        default { Write-Stage "Ollama      unavailable" "warn" }
     }
     Write-Host ""
     Write-Host "  Demo:  demo@cyberlab.dev / password123" -ForegroundColor DarkGray

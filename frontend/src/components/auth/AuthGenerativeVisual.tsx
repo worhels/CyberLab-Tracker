@@ -1,11 +1,6 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { Line2 } from 'three/addons/lines/Line2.js'
-import { LineGeometry } from 'three/addons/lines/LineGeometry.js'
-import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
-import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
-import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
@@ -28,42 +23,23 @@ interface QualityProfile {
   dustParticles: number
   highlightParticles: number
   lowerNodes: number
-  verticalContourCurves: number
-  upperRibbonCurves: number
-  cavityContourCurves: number
-  waistFlowCurves: number
-  lowerMeshLinks: number
-  atmosphericArcs: number
   bloom: boolean
-  chromatic: boolean
 }
 
 interface SharedUniforms extends Record<string, THREE.IUniform> {
   uTime: THREE.IUniform<number>
-  uDelta: THREE.IUniform<number>
   uViewport: THREE.IUniform<THREE.Vector2>
   uResolution: THREE.IUniform<THREE.Vector2>
   uDpr: THREE.IUniform<number>
   uMaskTex0: THREE.IUniform<THREE.DataTexture>
   uMaskTex1: THREE.IUniform<THREE.DataTexture>
   uMaskTex2: THREE.IUniform<THREE.DataTexture>
-  uPointer: THREE.IUniform<THREE.Vector2>
-  uPointerSmooth: THREE.IUniform<THREE.Vector2>
-  uPointerVelocity: THREE.IUniform<THREE.Vector2>
-  uParallaxAmp: THREE.IUniform<THREE.Vector2>
-  uRepulseRadius: THREE.IUniform<number>
-  uRepulseStrength: THREE.IUniform<number>
   uDistortGain: THREE.IUniform<number>
-  uCursorGlow: THREE.IUniform<number>
-  uHazeGain: THREE.IUniform<number>
-  uLeftLightBias: THREE.IUniform<number>
-  uVeilAlpha: THREE.IUniform<number>
   uVeilCurlAmp: THREE.IUniform<number>
   uVeilMotion: THREE.IUniform<number>
   uCoreAlpha: THREE.IUniform<number>
   uCoreContrast: THREE.IUniform<number>
   uAccentMix: THREE.IUniform<number>
-  uRibbonBoost: THREE.IUniform<number>
   uRibbonWidth: THREE.IUniform<number>
   uCavityStrength: THREE.IUniform<number>
   uCavitySoftness: THREE.IUniform<number>
@@ -82,20 +58,12 @@ interface MaskTextures {
   tex2: THREE.DataTexture
 }
 
-interface CurveLayers {
-  vertical: Float32Array
-  ribbons: Float32Array
-  cavity: Float32Array
-  waist: Float32Array
-  atmosphere: Float32Array
-  terminals: Float32Array
-  lowerLinks: Float32Array
-  crestPolylines: Float32Array[]
-}
+type ThreadStyle = 'silk' | 'braid' | 'veil'
 
-interface LowerNodeBuild {
-  geometry: THREE.InstancedBufferGeometry
-  links: Float32Array
+function getThreadStyle(): ThreadStyle {
+  if (typeof window === 'undefined') return 'silk'
+  const style = new URLSearchParams(window.location.search).get('threads')
+  return style === 'braid' || style === 'veil' ? style : 'silk'
 }
 
 const MASK_WIDTH = 64
@@ -103,8 +71,11 @@ const MASK_HEIGHT = 96
 const RIGHT_RESERVE = 0.72
 const SCULPTURE_SHIFT_X = -0.28
 const MAX_RENDER_DPR = 1.5
-const BLOOM_BUFFER_SIZE = 512
-const TARGET_FPS = 60
+const MAX_SCENE_PIXELS = 3840 * 2160
+const CREST_STRANDS = 40
+const THREAD_STEPS = 320
+const KNOT_OFFSET = 0.052
+const ORTHO_SCALE = 0.38
 
 const SPINE_POINTS: Array<[number, number, number]> = [
   [0.60, -0.22, 0.08],
@@ -130,14 +101,7 @@ const QUALITY_PRESETS: Record<QualityTier, Omit<QualityProfile, 'tier'>> = {
     dustParticles: 42000,
     highlightParticles: 14000,
     lowerNodes: 520,
-    verticalContourCurves: 640,
-    upperRibbonCurves: 140,
-    cavityContourCurves: 80,
-    waistFlowCurves: 160,
-    lowerMeshLinks: 460,
-    atmosphericArcs: 64,
     bloom: true,
-    chromatic: true,
   },
   mid: {
     dpr: 1.25,
@@ -146,14 +110,7 @@ const QUALITY_PRESETS: Record<QualityTier, Omit<QualityProfile, 'tier'>> = {
     dustParticles: 24000,
     highlightParticles: 6000,
     lowerNodes: 280,
-    verticalContourCurves: 360,
-    upperRibbonCurves: 72,
-    cavityContourCurves: 48,
-    waistFlowCurves: 80,
-    lowerMeshLinks: 240,
-    atmosphericArcs: 24,
     bloom: true,
-    chromatic: false,
   },
   low: {
     dpr: 1,
@@ -162,14 +119,7 @@ const QUALITY_PRESETS: Record<QualityTier, Omit<QualityProfile, 'tier'>> = {
     dustParticles: 16000,
     highlightParticles: 4000,
     lowerNodes: 180,
-    verticalContourCurves: 240,
-    upperRibbonCurves: 48,
-    cavityContourCurves: 32,
-    waistFlowCurves: 56,
-    lowerMeshLinks: 160,
-    atmosphericArcs: 12,
     bloom: false,
-    chromatic: false,
   },
 }
 
@@ -177,52 +127,77 @@ const FULLSCREEN_VERTEX = `
 varying vec2 vUv;
 void main() {
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
 }
 `
 
 const BACKGROUND_FRAGMENT = `
 precision highp float;
 uniform float uTime;
-uniform sampler2D uMaskTex0;
-uniform sampler2D uMaskTex1;
-uniform sampler2D uMaskTex2;
-uniform float uHazeGain;
-uniform float uLeftLightBias;
-uniform float uVeilAlpha;
-uniform float uRibbonBoost;
-uniform float uCavityStrength;
+uniform vec2 uResolution;
 varying vec2 vUv;
 
 float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float stars(vec2 pixels, float spacing, float radius, float amplitude) {
+  vec2 cell = floor(pixels / spacing);
+  vec2 center = 0.12 + 0.76 * vec2(hash(cell), hash(cell + 51.0));
+  vec2 d = (fract(pixels / spacing) - center) * spacing / radius;
+  float seed = hash(cell + 17.0);
+  float light = smoothstep(0.57, 1.0, seed);
+  // Keep the phase attached to the star as the field drifts across pixels.
+  float phase = 6.2831853 * hash(cell + spacing);
+  float rate = mix(0.38, 0.72, hash(cell - spacing));
+  float shimmer = 0.76 * sin(rate * uTime + phase)
+                + 0.24 * sin(rate * 0.53 * uTime + 2.0 * phase);
+  float intensity = light * light * (1.0 + amplitude * shimmer);
+  return intensity * (exp(-dot(d, d)) + 0.026 * exp(-0.085 * dot(d, d)));
 }
 
 void main() {
   vec2 uv = vUv;
-  float leftHaze = texture2D(uMaskTex0, uv).r * uHazeGain;
-  float upperVeil = texture2D(uMaskTex0, uv).g * uVeilAlpha;
-  float core = texture2D(uMaskTex0, uv).b;
-  float cavity = texture2D(uMaskTex0, uv).a * uCavityStrength;
-  float lower = texture2D(uMaskTex1, uv).r;
-  float dust = texture2D(uMaskTex1, uv).g;
-  float ribbon = texture2D(uMaskTex2, uv).r * uRibbonBoost;
-  float rightReserve = smoothstep(0.62, 0.9, uv.x);
+  vec2 p = uv - vec2(0.224, 0.509);
+  p.x *= uResolution.x / max(1.0, uResolution.y);
+  float time = 0.007 * uTime;
+  vec2 drift = vec2(time, -0.45 * time);
 
-  vec3 base = mix(vec3(0.070, 0.070, 0.074), vec3(0.012, 0.012, 0.013), smoothstep(0.4, 0.9, uv.x));
-  base += vec3(0.58, 0.58, 0.60) * leftHaze * (0.19 + uLeftLightBias * 0.16);
-  base += vec3(0.84, 0.84, 0.86) * upperVeil * 0.12;
-  base += vec3(0.80, 0.80, 0.82) * ribbon * 0.09;
-  base += vec3(0.22, 0.22, 0.24) * core * 0.08;
-  base += vec3(0.16, 0.16, 0.17) * lower * 0.05;
-  base += vec3(0.65, 0.65, 0.67) * dust * 0.025;
-  base *= 1.0 - rightReserve * 0.84;
-  base *= 1.0 - cavity * 0.18;
+  // The horizon extends beyond the frame. Its dark interior keeps the form quiet.
+  float horizon = length(p - vec2(1.38, -0.14)) - 0.95;
+  float outside = smoothstep(-0.018, 0.036, horizon);
+  float rim = exp(-abs(horizon) * 44.0) * smoothstep(-0.16, 0.55, p.y);
+  vec3 color = vec3(0.0025, 0.003, 0.0045);
+  color += vec3(0.68, 0.8, 1.0) * rim * 0.014;
 
-  float grain = hash(floor((uv + vec2(uTime * 0.003, -uTime * 0.0015)) * vec2(960.0, 540.0))) - 0.5;
-  base += grain * 0.018;
+  vec2 pixels = uv * uResolution;
+  float distant = stars(pixels + drift * 28.0, 23.0, 0.62, 0.14);
+  float near = stars(pixels - drift * 155.0, 79.0, 0.95, 0.26);
+  color += vec3(0.86, 0.91, 1.0) * (distant * outside * 0.19 + near * (0.06 + 0.34 * outside));
+  gl_FragColor = vec4(color, 1.0);
+}
+`
 
-  gl_FragColor = vec4(base, 1.0);
+// Each particle traverses a short section of the bundle. Fade the ends before
+// recycling so the position wrap is never visible, even at low frame rates.
+const PARTICLE_FLOW = `
+float flowParticle(inout vec3 p, float time, float seed, float speed) {
+  float progress = fract(seed * 17.37 + time * (0.105 + speed * 0.095));
+  float travel = (progress - 0.5) * 0.36;
+  float freedom = smoothstep(0.08, 0.48, abs(p.y - 0.04));
+  float fade = smoothstep(0.0, 0.17, progress) * smoothstep(0.0, 0.17, 1.0 - progress);
+  float moving = smoothstep(0.0, 0.08, freedom);
+  freedom *= mix(fade, 1.0, moving);
+  float y = p.y - 0.04;
+  float nextY = y - freedom * travel;
+  float bend = smoothstep(0.13, 1.26, abs(nextY)) - smoothstep(0.13, 1.26, abs(y));
+  float swirl = seed * 31.4 + progress * 4.5;
+  p.x += 0.37 * bend + freedom * 0.016 * sin(swirl);
+  p.y = nextY + 0.04;
+  p.z += freedom * 0.028 * cos(swirl);
+  return mix(1.0, fade, moving);
 }
 `
 
@@ -235,21 +210,13 @@ attribute vec4 aParams1;
 attribute vec4 aColor;
 
 uniform float uTime;
-uniform float uDelta;
 uniform vec2 uViewport;
 uniform vec2 uResolution;
 uniform float uDpr;
 uniform sampler2D uMaskTex0;
 uniform sampler2D uMaskTex1;
 uniform sampler2D uMaskTex2;
-uniform vec2 uPointer;
-uniform vec2 uPointerSmooth;
-uniform vec2 uPointerVelocity;
-uniform vec2 uParallaxAmp;
-uniform float uRepulseRadius;
-uniform float uRepulseStrength;
 uniform float uDistortGain;
-uniform float uCursorGlow;
 uniform float uVeilMotion;
 uniform float uCoreAlpha;
 uniform float uCoreContrast;
@@ -262,6 +229,7 @@ varying vec4 vColor;
 varying float vAlpha;
 varying float vGroup;
 
+${PARTICLE_FLOW}
 void main() {
   vec3 base = aBasePosition;
   vec3 secondary = aSecondaryPosition;
@@ -274,7 +242,7 @@ void main() {
   float seed = aParams1.z;
   float density = aParams1.w;
 
-  float oscillation = sin(uTime * (0.35 + speed) + phase) * 0.5 + 0.5;
+  float oscillation = sin(uTime * (0.18 + speed * 0.25) + phase) * 0.5 + 0.5;
   vec3 pos = mix(base, secondary, oscillation);
   pos.x += sin(uTime * (0.16 + speed * 0.3) + seed * 7.3 + pos.y * 2.4) * uDistortGain;
   pos.y += cos(uTime * (0.14 + speed * 0.2) + seed * 5.7 + pos.x * 3.1) * uDistortGain * 0.75;
@@ -286,18 +254,14 @@ void main() {
   float dust = texture2D(uMaskTex1, screenUv).g;
   float ribbon = texture2D(uMaskTex2, screenUv).r;
 
-  vec2 pointer = uPointerSmooth;
-  float d = length(pos.xy - pointer);
-  float falloff = exp(-pow(d / max(uRepulseRadius, 1e-4), 2.0));
-  vec2 repulseDir = normalize(pos.xy - pointer + vec2(1e-4, -1e-4));
-  pos.xy += repulseDir * (uRepulseStrength * falloff);
-  pos.xy += pointer * vec2(uParallaxAmp.x, uParallaxAmp.y);
-  pos.xy += uPointerVelocity * 0.00035;
-  pos.z += (falloff * 0.05 + ribbon * 0.03 - cavity * 0.07) + depthBias;
+  pos.z += (ribbon * 0.03 - cavity * 0.07) + depthBias;
 
   float motion = sin(uTime * (uVeilMotion + speed * 0.15) + phase + pos.y * 5.0);
   pos.x += motion * 0.004 * (groupId < 2.5 ? 1.0 : 0.5);
 
+  // Pin particles at the crossing.
+  pos = mix(base, pos, smoothstep(0.04, 0.24, abs(base.y - 0.04)));
+  float life = flowParticle(pos, uTime, seed, speed);
   vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mvPosition;
 
@@ -312,14 +276,15 @@ void main() {
     groupScale = mix(0.85, 1.15, veil);
   }
 
-  float cursorGlow = uCursorGlow * falloff;
-  gl_PointSize = max(0.2, size * groupScale * uDpr * (1.0 + cursorGlow * 0.85)) * 0.55;
-  gl_PointSize *= 1.0 + abs(mvPosition.z) * 0.03;
+  // A soft footprint keeps subpixel particles continuous across pixel boundaries.
+  float diameter = size * groupScale * uDpr * 0.53;
+  gl_PointSize = max(3.2, diameter * 1.75);
+  float coverage = clamp((diameter * diameter + 0.42) / (gl_PointSize * gl_PointSize), 0.0, 1.0);
 
   float groupAlpha = alpha;
   if (groupId > 2.5) {
     groupAlpha *= uDustGain * mix(0.45, 1.0, dust);
-    groupAlpha *= 1.0 + sin(uTime * (uDustMotion * 4.0 + seed * 2.0)) * 0.12;
+    groupAlpha *= 1.0 + sin(uTime * (uDustMotion * 4.0 + seed * 0.35)) * 0.12;
   } else if (groupId > 1.5) {
     groupAlpha *= mix(0.7, 1.45, ribbon);
   } else if (groupId > 0.5) {
@@ -336,10 +301,9 @@ void main() {
     vec3 warm = vec3(0.64, 0.57, 0.44);
     color = mix(color, mix(cool, warm, fract(seed * 13.7)), accent);
   }
-  color += cursorGlow * 0.06;
 
   vColor = vec4(color, aColor.a);
-  vAlpha = max(0.0, groupAlpha);
+  vAlpha = max(0.0, groupAlpha) * coverage * life;
   vGroup = groupId;
 }
 `
@@ -352,8 +316,8 @@ varying float vGroup;
 
 void main() {
   float d = distance(gl_PointCoord, vec2(0.5));
-  float disc = 1.0 - smoothstep(0.2, 0.5, d);
-  float rim = smoothstep(0.42, 0.08, d) * 0.18;
+  float disc = 1.0 - smoothstep(0.02, 0.5, d);
+  float rim = (1.0 - smoothstep(0.08, 0.42, d)) * 0.18;
   float alpha = disc * vAlpha;
   if (alpha < 0.003) discard;
 
@@ -379,37 +343,27 @@ attribute float aInstanceAlpha;
 
 uniform float uTime;
 uniform float uNodePulse;
-uniform vec2 uPointerSmooth;
-uniform float uRepulseRadius;
-uniform float uRepulseStrength;
-uniform float uDistortGain;
 
 varying vec2 vUv;
 varying float vAlpha;
 varying float vPulse;
 
+${PARTICLE_FLOW}
 void main() {
   vec3 center = aInstancePosition;
-  float pulse = 1.0 + sin(uTime * 0.8 + aInstanceSeed * 12.0) * uNodePulse;
-  float size = aInstanceSize * pulse;
+  float life = flowParticle(center, uTime, aInstanceSeed, aInstanceSeed);
+  float pulse = 1.0 + sin(uTime * 0.8 - center.y * 4.0 + aInstanceSeed * 0.35) * uNodePulse;
+  float size = aInstanceSize * pulse * 0.64;
   vec3 mvCenter = (modelViewMatrix * vec4(center, 1.0)).xyz;
   vec2 quad = position.xy * size;
 
-  float d = length(center.xy - uPointerSmooth);
-  float falloff = exp(-pow(d / max(uRepulseRadius, 1e-4), 2.0));
-  vec2 repulseDir = normalize(center.xy - uPointerSmooth + vec2(1e-4));
-  vec2 repulse = repulseDir * uRepulseStrength * falloff * 0.6;
-
-  mvCenter.xy += repulse;
-  mvCenter.xy += vec2(
-    sin(uTime * 0.22 + aInstanceSeed * 6.0),
-    cos(uTime * 0.27 + aInstanceSeed * 4.0)
-  ) * uDistortGain * 0.5;
+  float wave = 0.8 * uTime - center.y * 4.0;
+  mvCenter.x += 0.006 * sin(wave) * smoothstep(0.04, 0.3, abs(center.y - 0.04));
   mvCenter.xy += quad;
 
   gl_Position = projectionMatrix * vec4(mvCenter, 1.0);
   vUv = uv;
-  vAlpha = aInstanceAlpha * (1.0 - falloff * 0.35);
+  vAlpha = aInstanceAlpha * life;
   vPulse = pulse;
 }
 `
@@ -425,9 +379,9 @@ void main() {
   vec2 centered = vUv - 0.5;
   float d = length(centered);
   float core = 1.0 - smoothstep(0.08, 0.48, d);
-  float ring = smoothstep(0.48, 0.18, d) * 0.32;
-  float alpha = (core + ring) * vAlpha;
-  if (alpha < 0.02) discard;
+  float ring = (1.0 - smoothstep(0.18, 0.48, d)) * 0.32;
+  float alpha = (core + ring) * vAlpha * 0.82;
+  if (alpha < 0.001) discard;
 
   vec3 darkNode = vec3(0.06, 0.06, 0.065);
   vec3 highlight = vec3(0.82, 0.82, 0.84);
@@ -449,11 +403,9 @@ void main() {
 const POST_FRAGMENT = `
 precision highp float;
 uniform sampler2D tDiffuse;
-uniform float uTime;
 uniform vec2 uResolution;
 uniform float uGrain;
 uniform float uVignette;
-uniform float uChromatic;
 varying vec2 vUv;
 
 float hash(vec2 p) {
@@ -462,22 +414,21 @@ float hash(vec2 p) {
 
 void main() {
   vec2 uv = vUv;
-  vec2 px = 1.0 / max(uResolution, vec2(1.0));
-  vec3 color;
-  if (uChromatic > 0.0) {
-    float ca = uChromatic * (0.4 + smoothstep(0.4, 0.95, uv.x));
-    color.r = texture2D(tDiffuse, uv + vec2(ca, 0.0)).r;
-    color.g = texture2D(tDiffuse, uv).g;
-    color.b = texture2D(tDiffuse, uv - vec2(ca, 0.0)).b;
-  } else {
-    color = texture2D(tDiffuse, uv).rgb;
-  }
+  // Filter subpixel coverage within one output pixel before tone mapping.
+  vec2 tap = vec2(0.85) / uResolution;
+  vec3 color = texture2D(tDiffuse, uv).rgb * 0.6;
+  color += 0.1 * (texture2D(tDiffuse, uv + tap).rgb + texture2D(tDiffuse, uv - tap).rgb
+                + texture2D(tDiffuse, uv + vec2(tap.x, -tap.y)).rgb
+                + texture2D(tDiffuse, uv + vec2(-tap.x, tap.y)).rgb);
 
-  float grain = hash(floor((uv + vec2(uTime * 0.01, -uTime * 0.005)) * uResolution)) - 0.5;
+  // Compress only the overlapping highlights, retaining a smooth slope at the knee.
+  vec3 excess = max(color - 0.65, vec3(0.0));
+  color -= excess * excess / (excess + 1.35);
+  float grain = hash(floor(uv * uResolution)) - 0.5;
   color += grain * uGrain;
 
   vec2 p = uv * 2.0 - 1.0;
-  float vig = smoothstep(1.12, 0.26, length(p * vec2(0.86, 1.0)));
+  float vig = 1.0 - smoothstep(0.26, 1.12, length(p * vec2(0.86, 1.0)));
   color *= mix(1.0 - uVignette, 1.0, vig);
 
   gl_FragColor = vec4(color, 1.0);
@@ -507,10 +458,6 @@ function toScreen(point: THREE.Vector3) {
     x: point.x * 0.5 + 0.5,
     y: 0.5 - point.y * 0.5,
   }
-}
-
-function shiftNormalizedX(nx: number) {
-  return nx + SCULPTURE_SHIFT_X
 }
 
 function reserveWeight(nx: number) {
@@ -617,21 +564,14 @@ function selectQuality(reducedMotion: boolean): QualityProfile {
     dustParticles: Math.floor(preset.dustParticles * 0.2),
     highlightParticles: Math.floor(preset.highlightParticles * 0.3),
     lowerNodes: Math.floor(preset.lowerNodes * 0.5),
-    verticalContourCurves: Math.floor(preset.verticalContourCurves * 0.55),
-    upperRibbonCurves: Math.floor(preset.upperRibbonCurves * 0.55),
-    cavityContourCurves: Math.floor(preset.cavityContourCurves * 0.55),
-    waistFlowCurves: Math.floor(preset.waistFlowCurves * 0.55),
-    lowerMeshLinks: Math.floor(preset.lowerMeshLinks * 0.5),
-    atmosphericArcs: Math.floor(preset.atmosphericArcs * 0.5),
     bloom: false,
-    chromatic: false,
   }
 }
 
 function createMaskTexture(buffer: Uint8Array) {
   const texture = new THREE.DataTexture(buffer, MASK_WIDTH, MASK_HEIGHT, THREE.RGBAFormat)
-  texture.minFilter = THREE.NearestFilter
-  texture.magFilter = THREE.NearestFilter
+  texture.minFilter = THREE.LinearFilter
+  texture.magFilter = THREE.LinearFilter
   texture.wrapS = THREE.ClampToEdgeWrapping
   texture.wrapT = THREE.ClampToEdgeWrapping
   texture.generateMipmaps = false
@@ -717,30 +657,18 @@ function buildMaskTextures(): MaskTextures {
 function createSharedUniforms(textures: MaskTextures, profile: QualityProfile, reducedMotion: boolean): SharedUniforms {
   return {
     uTime: { value: 0 },
-    uDelta: { value: 0 },
     uViewport: { value: new THREE.Vector2(2, 2) },
     uResolution: { value: new THREE.Vector2(1, 1) },
     uDpr: { value: Math.min(profile.dpr, MAX_RENDER_DPR) },
     uMaskTex0: { value: textures.tex0 },
     uMaskTex1: { value: textures.tex1 },
     uMaskTex2: { value: textures.tex2 },
-    uPointer: { value: new THREE.Vector2(0, 0) },
-    uPointerSmooth: { value: new THREE.Vector2(0, 0) },
-    uPointerVelocity: { value: new THREE.Vector2(0, 0) },
-    uParallaxAmp: { value: new THREE.Vector2(0.035, 0.022) },
-    uRepulseRadius: { value: reducedMotion ? 0.001 : 0.11 },
-    uRepulseStrength: { value: reducedMotion ? 0 : 0.02 },
-    uDistortGain: { value: reducedMotion ? 0.002 : 0.026 },
-    uCursorGlow: { value: reducedMotion ? 0.02 : 0.06 },
-    uHazeGain: { value: 0.82 },
-    uLeftLightBias: { value: 0.29 },
-    uVeilAlpha: { value: 0.19 },
+    uDistortGain: { value: reducedMotion ? 0 : 0.006 },
     uVeilCurlAmp: { value: 0.014 },
     uVeilMotion: { value: reducedMotion ? 0.02 : 0.16 },
     uCoreAlpha: { value: 0.68 },
     uCoreContrast: { value: 1.34 },
     uAccentMix: { value: 0.08 },
-    uRibbonBoost: { value: 0.24 },
     uRibbonWidth: { value: 0.036 },
     uCavityStrength: { value: 0.84 },
     uCavitySoftness: { value: 0.12 },
@@ -770,6 +698,7 @@ function usePrefersReducedMotion() {
 
 function buildParticleGeometry(mode: AuthMode, profile: QualityProfile, spine: THREE.CatmullRomCurve3) {
   const random = createRandom(mode === 'login' ? 30497 : 97813)
+  const knotX = spine.getPointAt(0.5).x + KNOT_OFFSET
   const total = profile.surfaceParticles + profile.coreParticles + profile.dustParticles + profile.highlightParticles
 
   const position = new Float32Array(total * 3)
@@ -849,6 +778,8 @@ function buildParticleGeometry(mode: AuthMode, profile: QualityProfile, spine: T
         point.x -= 0.06 + random() * 0.08
         point.y += (random() - 0.5) * 0.06
       }
+      const pinch = gaussian(t - 0.5, 0, 0.085)
+      point.x = THREE.MathUtils.lerp(point.x, knotX, 0.92 * pinch)
       const screen = toScreen(point)
       const reserve = reserveWeight(screen.x)
       if (screen.x > RIGHT_RESERVE + 0.16 || random() < reserve * 0.985) continue
@@ -919,7 +850,7 @@ function buildParticleGeometry(mode: AuthMode, profile: QualityProfile, spine: T
   return geometry
 }
 
-function buildLowerNodes(mode: AuthMode, profile: QualityProfile, spine: THREE.CatmullRomCurve3): LowerNodeBuild {
+function buildLowerNodes(mode: AuthMode, profile: QualityProfile, spine: THREE.CatmullRomCurve3) {
   const random = createRandom(mode === 'login' ? 44091 : 22513)
   const nodes: Array<{ position: THREE.Vector3; size: number; alpha: number; seed: number }> = []
 
@@ -982,332 +913,278 @@ function buildLowerNodes(mode: AuthMode, profile: QualityProfile, spine: THREE.C
   geometry.instanceCount = nodes.length
   baseQuad.dispose()
 
-  const links: number[] = []
-  const edgeSet = new Set<string>()
-
-  for (let i = 0; i < nodes.length; i += 1) {
-    const distances: Array<{ idx: number; distance: number }> = []
-    for (let j = 0; j < nodes.length; j += 1) {
-      if (i === j) continue
-      const distance = nodes[i].position.distanceTo(nodes[j].position)
-      distances.push({ idx: j, distance })
-    }
-    distances.sort((a, b) => a.distance - b.distance)
-
-    const maxConnections = clamp(2 + Math.floor(random() * 3), 2, 4)
-    let local = 0
-    for (let d = 0; d < distances.length; d += 1) {
-      if (local >= maxConnections) break
-      if (links.length / 6 >= profile.lowerMeshLinks) break
-      const entry = distances[d]
-      if (entry.distance > 0.14) break
-      const a = Math.min(i, entry.idx)
-      const b = Math.max(i, entry.idx)
-      const key = `${a}:${b}`
-      if (edgeSet.has(key)) continue
-      const p1 = nodes[i].position
-      const p2 = nodes[entry.idx].position
-      const mid = p1.clone().add(p2).multiplyScalar(0.5)
-      const midScreen = toScreen(mid)
-      if (midScreen.x > RIGHT_RESERVE + 0.16 || random() < reserveWeight(midScreen.x) * 0.985 || random() < cavityMask(midScreen.x, midScreen.y) * 0.88) continue
-      edgeSet.add(key)
-      local += 1
-      links.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z)
-    }
-  }
-
-  return { geometry, links: new Float32Array(links) }
+  return geometry
 }
 
-function pushSegment(array: number[], a: THREE.Vector3, b: THREE.Vector3) {
-  array.push(a.x, a.y, a.z, b.x, b.y, b.z)
+const LOOP_SHAPES = {
+  silk: { length: 0.29, depth: 0.045, width: 0.056, fan: 0.082, twist: 0 },
+  braid: { length: 0.255, depth: 0.1, width: 0.115, fan: 0.05, twist: 0.063 },
+  veil: { length: 0.23, depth: 0.18, width: 0.045, fan: 0.175, twist: 0.016 },
+} satisfies Record<ThreadStyle, Record<string, number>>
+
+// Expand the centerline to a strip so coverage varies continuously as a
+// filament crosses pixel boundaries. Adjacent segments share their edges.
+function createFilamentStrip(points: number[], closed: boolean) {
+  const count = points.length / 3
+  const positions = new Float32Array(count * 6)
+  const tangents = new Float32Array(count * 4)
+  const indices: number[] = []
+  for (let i = 0; i < count; i++) {
+    const j = i % (THREAD_STEPS + 1)
+    const prev = j > 0 ? i - 1 : closed ? i + THREAD_STEPS - 1 : i
+    const next = j < THREAD_STEPS ? i + 1 : closed ? i - THREAD_STEPS + 1 : i
+    const dx = points[3 * next] - points[3 * prev]
+    const dy = points[3 * next + 1] - points[3 * prev + 1]
+    const k = i * 2
+    for (const v of [k, k + 1]) {
+      positions[3 * v] = points[3 * i]
+      positions[3 * v + 1] = points[3 * i + 1]
+      positions[3 * v + 2] = points[3 * i + 2]
+      tangents[2 * v] = dx
+      tangents[2 * v + 1] = dy
+    }
+    if (j < THREAD_STEPS) indices.push(k, k + 1, k + 2, k + 2, k + 1, k + 3)
+  }
+  const geometry = new THREE.InstancedBufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('aTangent', new THREE.BufferAttribute(tangents, 2))
+  geometry.setIndex(indices)
+  return geometry
 }
 
-function buildCurves(mode: AuthMode, profile: QualityProfile, spine: THREE.CatmullRomCurve3, lowerLinks: Float32Array): CurveLayers {
-  const random = createRandom(mode === 'login' ? 55783 : 44189)
-  const vertical: number[] = []
-  const ribbons: number[] = []
-  const cavity: number[] = []
-  const waist: number[] = []
-  const atmosphere: number[] = []
-  const terminals: number[] = []
-  const crestPolylines: Float32Array[] = []
+const FILAMENT_VERTEX = `
+  uniform vec2 uResolution;
+  uniform float uDpr;
+  attribute vec2 aTangent;
+  varying float vAcross;
+  varying float vPhase;
+  varying vec2 vIntensity;
+  vec4 projectFilament(vec3 p) {
+    vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+    vec2 direction = aTangent * uResolution;
+    vec2 normal = vec2(-direction.y, direction.x) / max(length(direction), 0.00001);
+    vAcross = float(gl_VertexID % 2) * 2.0 - 1.0;
+    clip.xy += normal * vAcross * (1.35 + 0.75 / uDpr) / uResolution;
+    return clip;
+  }
+`
 
-  const verticalSteps = profile.tier === 'high' ? 112 : profile.tier === 'mid' ? 94 : 82
-  for (let i = 0; i < profile.verticalContourCurves; i += 1) {
-    const lane = i / Math.max(1, profile.verticalContourCurves - 1)
-    const phiBase = lane * Math.PI * 2 + (random() - 0.5) * 0.18
-    const rhoBase = 0.7 + random() * 0.4
-    let prev = sampleShell(spine, 0, phiBase, rhoBase)
-    for (let s = 1; s <= verticalSteps; s += 1) {
-      const t = s / verticalSteps
-      const phi = phiBase + Math.sin(t * Math.PI * 2 + i * 0.08) * 0.11
-      const rho = rhoBase * (0.94 + Math.sin(t * Math.PI * 8 + i * 0.15) * 0.04)
-      const p = sampleShell(spine, t, phi, rho)
-      const centerX = toWorld(shiftNormalizedX(0.46), 0.5).x
-      const pinch = gaussian(t, 0.53, 0.09) * 0.38
-      p.x = centerX + (p.x - centerX) * (1 - pinch)
-      const screen = toScreen(p)
-      const cav = cavityMask(screen.x, screen.y)
-      p.x -= cav * 0.09
-      const reserve = reserveWeight(screen.x)
-      const drawChance = clamp(1 - cav * 0.56 - reserve * 1.02, 0, 1)
-      if (screen.x < RIGHT_RESERVE + 0.14 && random() < drawChance) {
-        pushSegment(vertical, prev, p)
+// Each closed strand crosses the fixed waist twice, once in front and once behind.
+function buildThreadLoops(spine: THREE.CatmullRomCurve3, style: ThreadStyle) {
+  const shape = LOOP_SHAPES[style]
+  const steps = THREAD_STEPS
+  const positions: number[] = []
+  const parameters: number[] = []
+  const knot = spine.getPointAt(0.5)
+  for (let i = 0; i < CREST_STRANDS; i += 1) {
+    const lane = i / (CREST_STRANDS - 1)
+    const phase = lane * Math.PI * 2
+    const offset = i * (steps + 1)
+    for (let j = 0; j <= steps; j += 1) {
+      const angle = j * Math.PI * 2 / steps
+      const height = Math.sin(angle)
+      const crossing = Math.sin(2 * angle)
+      const center = spine.getPointAt(0.5 - height * (shape.length + lane * shape.depth))
+      const pinch = gaussian(height, 0, 0.29)
+      const x = THREE.MathUtils.lerp(center.x, knot.x + KNOT_OFFSET, pinch)
+      positions.push(
+        x + crossing * (shape.width + lane * shape.fan) + 0.006 * Math.sin(phase)
+          + shape.twist * height * Math.sin(angle * 6 + phase * 2),
+        center.y,
+        center.z + Math.cos(angle) * 0.07 + 0.018 * Math.cos(phase),
+      )
+      parameters.push(angle, 2 * Math.PI * i / CREST_STRANDS, 0)
+    }
+    // Measure distance along each span between fixed crossings.
+    for (const start of [offset, offset + steps / 2]) {
+      const end = start + steps / 2
+      let length = 0
+      for (let j = start + 1; j <= end; j++) {
+        const k = 3 * j
+        length += Math.hypot(
+          positions[k] - positions[k - 3],
+          positions[k + 1] - positions[k - 2],
+          positions[k + 2] - positions[k - 1],
+        )
+        parameters[k + 2] = length
       }
-      prev = p
+      for (let j = start + 1; j <= end; j++) parameters[3 * j + 2] /= length
     }
   }
-
-  const ribbonSteps = profile.tier === 'high' ? 68 : 58
-  for (let i = 0; i < profile.upperRibbonCurves; i += 1) {
-    const phase = random() * Math.PI * 2
-    const tStart = 0.03 + random() * 0.14
-    const points: number[] = []
-    let prev: THREE.Vector3 | null = null
-    for (let s = 0; s <= ribbonSteps; s += 1) {
-      const u = s / ribbonSteps
-      const t = clamp(tStart + u * 0.33, 0.01, 0.42)
-      const phi = -1.4 + u * 2.5 + Math.sin(u * Math.PI * 3 + phase) * 0.2
-      const rho = 1.03 + Math.sin(u * Math.PI * 2 + phase * 0.8) * 0.09
-      const p = sampleShell(spine, t, phi, rho)
-      p.x += (u - 0.45) * 0.19
-      p.y += 0.04 + Math.sin(u * Math.PI * 2 + phase) * 0.015
-      const screen = toScreen(p)
-      const reserve = reserveWeight(screen.x)
-      if (screen.x > RIGHT_RESERVE + 0.14 || random() < reserve * 0.94) continue
-      const cav = cavityMask(screen.x, screen.y)
-      p.x -= cav * 0.08
-      points.push(p.x, p.y, p.z)
-      if (prev && random() > cav * 0.6) {
-        pushSegment(ribbons, prev, p)
-      }
-      prev = p
-    }
-    if (i < Math.min(12, profile.upperRibbonCurves) && points.length > 12) {
-      crestPolylines.push(new Float32Array(points))
+  const geometry = createFilamentStrip(positions, true)
+  geometry.instanceCount = 5
+  const paired = new Float32Array(parameters.length * 2)
+  for (let i = 0; i < parameters.length; i += 3) {
+    for (let axis = 0; axis < 3; axis++) {
+      paired[2 * i + axis] = parameters[i + axis]
+      paired[2 * i + 3 + axis] = parameters[i + axis]
     }
   }
-
-  const cavitySegments = 56
-  for (let i = 0; i < profile.cavityContourCurves; i += 1) {
-    const phase = random() * Math.PI * 2
-    const ring = 0.72 + random() * 0.95
-    let prev: THREE.Vector3 | null = null
-    for (let s = 0; s <= cavitySegments; s += 1) {
-      const a = (s / cavitySegments) * Math.PI * 2
-      const nx = shiftNormalizedX(0.66 + Math.cos(a) * 0.07 * ring + Math.sin(a * 2 + phase) * 0.01)
-      const ny = 0.31 + Math.sin(a) * 0.05 * ring + Math.cos(a * 3 + phase) * 0.01
-      if (nx > RIGHT_RESERVE + 0.04) continue
-      const p = toWorld(nx, ny, Math.sin(a + phase) * 0.1)
-      p.x -= cavityMask(nx, ny) * 0.06
-      if (prev && random() > cavityMask(nx, ny) * 0.42) {
-        pushSegment(cavity, prev, p)
-      }
-      prev = p
-    }
-  }
-
-  const waistSteps = profile.tier === 'high' ? 82 : 72
-  for (let i = 0; i < profile.waistFlowCurves; i += 1) {
-    const phase = random() * Math.PI * 2
-    const lane = (i / Math.max(1, profile.waistFlowCurves - 1) - 0.5) * 1.6
-    let prev: THREE.Vector3 | null = null
-    for (let s = 0; s <= waistSteps; s += 1) {
-      const u = s / waistSteps
-      const t = clamp(0.36 + u * 0.33 + (random() - 0.5) * 0.01, 0.28, 0.75)
-      const phi = lane + Math.sin(u * Math.PI * 4 + phase) * 0.13
-      const p = sampleShell(spine, t, phi, 0.8 + Math.sin(phase + u * Math.PI * 3) * 0.1)
-      const centerX = toWorld(shiftNormalizedX(0.46), 0.5).x
-      p.x = centerX + (p.x - centerX) * 0.62
-      const screen = toScreen(p)
-      const reserve = reserveWeight(screen.x)
-      if (screen.x > RIGHT_RESERVE + 0.14 || random() < reserve * 0.92) continue
-      const cav = cavityMask(screen.x, screen.y)
-      p.x -= cav * 0.1
-      if (prev && random() > cav * 0.7) {
-        pushSegment(waist, prev, p)
-      }
-      prev = p
-    }
-  }
-
-  const arcSteps = 66
-  for (let i = 0; i < profile.atmosphericArcs; i += 1) {
-    const phase = random() * Math.PI * 2
-    const yBias = random() * 0.84
-    const scale = 0.78 + random() * 0.56
-    let prev: THREE.Vector3 | null = null
-    for (let s = 0; s <= arcSteps; s += 1) {
-      const u = s / arcSteps
-      const a = Math.PI * (0.1 + u * 0.95)
-      const nx = shiftNormalizedX(0.34 + Math.cos(a + phase * 0.2) * 0.28 * scale)
-      const ny = 0.08 + yBias + Math.sin(a) * 0.2
-      if (nx > RIGHT_RESERVE + 0.1 || ny < -0.03 || ny > 1.03) continue
-      const p = toWorld(nx, ny, Math.sin(a + phase) * 0.08)
-      if (prev) {
-        pushSegment(atmosphere, prev, p)
-      }
-      prev = p
-    }
-  }
-
-  const terminalCount = Math.max(36, Math.floor(profile.verticalContourCurves * 0.24))
-  for (let i = 0; i < terminalCount; i += 1) {
-    const phase = random() * Math.PI * 2
-    const isTop = i % 2 === 0
-    const tAnchor = isTop ? clamp(0.03 + random() * 0.18, 0.01, 0.25) : clamp(0.78 + random() * 0.19, 0.74, 0.99)
-    const phi = -1.1 + random() * 2.2
-    const rho = 0.84 + random() * 0.32
-    let prev = sampleShell(spine, tAnchor, phi, rho)
-
-    const steps = 18
-    for (let s = 1; s <= steps; s += 1) {
-      const u = s / steps
-      const bend = Math.sin(u * Math.PI * 2 + phase) * 0.018
-      const p = prev.clone()
-      p.x += (isTop ? -1 : 1) * (0.01 + u * 0.04) + bend
-      p.y += isTop ? u * (0.52 + random() * 0.18) : -u * (0.52 + random() * 0.18)
-      p.z += Math.sin(u * Math.PI + phase) * 0.02
-      const screen = toScreen(p)
-      if (screen.x < RIGHT_RESERVE + 0.08 || random() > reserveWeight(screen.x) * 1.1) {
-        pushSegment(terminals, prev, p)
-      }
-      prev = p
-    }
-  }
-
-  return {
-    vertical: new Float32Array(vertical),
-    ribbons: new Float32Array(ribbons),
-    cavity: new Float32Array(cavity),
-    waist: new Float32Array(waist),
-    atmosphere: new Float32Array(atmosphere),
-    terminals: new Float32Array(terminals),
-    lowerLinks,
-    crestPolylines,
-  }
+  geometry.setAttribute('aThread', new THREE.BufferAttribute(paired, 3))
+  return geometry
 }
 
-function useLineSegmentsObject(
-  positions: Float32Array,
-  color: string,
-  linewidth: number,
-  opacity: number,
-  renderOrder: number,
-  blending: THREE.Blending = THREE.NormalBlending,
-) {
-  const { size } = useThree()
+const THREAD_VERTEX = `
+  uniform float uTime;
+  attribute vec3 aThread;
+  ${FILAMENT_VERTEX}
 
-  const object = useMemo(() => {
-    const geometry = new LineSegmentsGeometry()
-    geometry.setPositions(positions)
-    const material = new LineMaterial({
-      color,
-      linewidth,
-      transparent: true,
-      opacity,
-      depthTest: true,
-      depthWrite: false,
-      blending,
-      alphaToCoverage: true,
-      worldUnits: false,
-    })
-    const line = new LineSegments2(geometry, material)
-    line.frustumCulled = false
-    line.renderOrder = renderOrder
-    return line
-  }, [positions, color, linewidth, opacity, renderOrder, blending])
+  // Fixed-end strings coupled to adjacent strands in a ring.
+  // omega² = (n*pi*c/L)² + 4*k/m*sin²(pi*q/N), normalized span length.
+  float modeShape(float n, float q, float phase) {
+    float coupling = sin(3.14159265 * q / ${CREST_STRANDS}.0);
+    float omega = sqrt(0.64 * n * n + 4.0 * coupling * coupling);
+    return sin(n * 3.14159265 * aThread.z) * cos(omega * uTime - q * aThread.y + phase);
+  }
 
-  useEffect(() => {
-    const material = object.material as LineMaterial
-    material.resolution.set(size.width, size.height)
-  }, [object, size.height, size.width])
+  void main() {
+    float arc = aThread.x;
+    float phase = aThread.y;
+    float fiber = float(gl_InstanceID) - 2.0;
+    float side = arc < 3.14159265 ? 0.0 : 1.2;
+    // Adjacent strands share more of the fundamental on the longer return arc.
+    float lower = smoothstep(0.0, 0.6, -sin(arc));
+    float fundamental = mix(modeShape(1.0, 1.0, side), modeShape(1.0, 0.0, side), 0.38 * lower);
+    float overtone = modeShape(2.0, 2.0, side + 0.9);
+    float fine = modeShape(3.0, 3.0, side + 2.3);
+    float spread = sin(3.14159265 * aThread.z);
+    float twist = 7.0 * arc + phase + fiber * 1.256637;
+    vec3 p = position;
+    p.x += 0.014 * fundamental + 0.0035 * overtone + 0.001 * fine + spread * 0.004 * cos(twist);
+    p.y += spread * 0.005 * sin(twist);
+    p.z += 0.022 * modeShape(1.0, 1.0, side + 1.570796) + 0.009 * overtone;
+    float edge = 0.5 + 0.5 * sin(twist + overtone);
+    float gain = (0.68 + 0.32 * cos(arc)) * mix(0.46, 1.0, smoothstep(0.0, 0.22, abs(sin(arc))));
+    // Use distance along the strand for a uniform highlight speed through bends.
+    float distanceAlong = aThread.z + (gl_VertexID / 2 % ${THREAD_STEPS + 1} > ${THREAD_STEPS / 2} ? 1.0 : 0.0);
+    vPhase = 9.424778 * distanceAlong + phase * 0.38 + fiber * 0.13 + 0.24 * fundamental;
+    vIntensity = gain * vec2(0.014 + 0.016 * edge, 0.115);
+    gl_Position = projectFilament(p);
+  }
+`
 
-  useEffect(() => {
-    return () => {
-      ;(object.geometry as LineSegmentsGeometry).dispose()
-      ;(object.material as LineMaterial).dispose()
-    }
-  }, [object])
+const THREAD_FRAGMENT = `
+  uniform float uTime;
+  varying float vAcross;
+  varying float vPhase;
+  varying vec2 vIntensity;
+  void main() {
+    float coverage = 1.0 - smoothstep(0.0, 1.0, abs(vAcross));
+    float glint = 0.5 + 0.5 * cos(vPhase - 1.12 * uTime);
+    float light = vIntensity.x + vIntensity.y * pow(glint, 5.0);
+    gl_FragColor = vec4(vec3(1.0), light * coverage);
+  }
+`
 
-  return object
+// One continuous strip per filament. The ends extend beyond the camera;
+// the crossing matches the center of the closed loops.
+function buildVeil(spine: THREE.CatmullRomCurve3, style: ThreadStyle, tier: QualityTier) {
+  const steps = THREAD_STEPS
+  const positions: number[] = []
+  const knot = spine.getPointAt(0.5)
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const center = spine.getPointAt(t)
+    const pinch = gaussian(t - 0.5, 0, 0.09)
+    positions.push(THREE.MathUtils.lerp(center.x, knot.x + KNOT_OFFSET, pinch), center.y, center.z)
+  }
+  const geometry = createFilamentStrip(positions, false)
+
+  const random = createRandom(883)
+  const count = tier === 'high' ? 400 : tier === 'mid' ? 280 : 160
+  const strands = new Float32Array(count * 4)
+  for (let i = 0; i < count; i++) {
+    const lane = Math.floor(i * CREST_STRANDS / count) / (CREST_STRANDS - 1)
+    const bundle = style === 'braid' ? (i % 3) / 3 : i / count
+    const angle = 2 * Math.PI * bundle + (random() - 0.5) * (style === 'braid' ? 0.55 : 0.06)
+    const radius = style === 'veil' ? 0.35 + 0.95 * random() : 0.72 + 0.34 * random()
+    strands.set([angle, radius, lane, random()], 4 * i)
+  }
+  geometry.setAttribute('aStrand', new THREE.InstancedBufferAttribute(strands, 4))
+  geometry.instanceCount = count
+  return geometry
 }
 
-function WideLineSegments({
-  positions,
-  color,
-  linewidth,
-  opacity,
-  renderOrder,
-  blending = THREE.NormalBlending,
-}: {
-  positions: Float32Array
-  color: string
-  linewidth: number
-  opacity: number
-  renderOrder: number
-  blending?: THREE.Blending
+const VEIL_VERTEX = `
+  uniform float uTime;
+  attribute vec4 aStrand;
+  ${FILAMENT_VERTEX}
+  void main() {
+    float h = float(gl_VertexID / 2) / ${THREAD_STEPS / 2}.0 - 1.0;
+    float d = abs(h);
+    float lane = aStrand.z;
+    float seed = aStrand.w;
+    float freedom = smoothstep(0.0, 0.55, d);
+    float wave = sin(3.141593 * d) * cos(0.82 * uTime - aStrand.x);
+    float angle = aStrand.x + 0.23 * wave + seed * 0.13 * sin(11.0 * h);
+    float width = 0.006 + freedom * (0.15 + 0.04 * cos(8.0 * h));
+    #ifdef BRAID
+      angle += 10.5 * h;
+      width *= 1.15;
+    #elif defined(VEIL)
+      angle += 3.8 * h + 0.55 * sin(7.0 * h);
+      width *= 1.55;
+    #else
+      angle += 2.6 * h;
+      width *= 0.85;
+    #endif
+    vec3 p = position;
+    p.x += width * aStrand.y * sin(angle) + 0.009 * wave;
+    p.z += width * aStrand.y * cos(angle);
+    float fade = 1.0 - smoothstep(0.73 + 0.09 * seed, 1.0, d);
+    float tip = 0.025 + 0.34 * lane;
+    float front = 0.5 - 0.55 * cos(0.56 * uTime);
+    float lit = smoothstep(front - 0.12, front + 0.12, lane + (seed - 0.5) * 0.025);
+    float crest = lit * smoothstep(tip, tip + 0.14, -h);
+    vPhase = 10.0 * h + 0.68 * angle;
+    vIntensity = fade * (0.18 + 0.82 * smoothstep(0.0, 0.24, d))
+      * vec2(0.012 + 0.022 * seed + 0.042 * crest, 0.034);
+    gl_Position = projectFilament(p);
+  }
+`
+
+function ThreadVeil({ geometry, style, uniforms }: {
+  geometry: THREE.InstancedBufferGeometry
+  style: ThreadStyle
+  uniforms: SharedUniforms
 }) {
-  const object = useLineSegmentsObject(positions, color, linewidth, opacity, renderOrder, blending)
-  return <primitive object={object} />
+  const defines = useMemo(() => ({ [style.toUpperCase()]: 1 }), [style])
+  return (
+    <mesh geometry={geometry} frustumCulled={false} renderOrder={2}>
+      <shaderMaterial
+        defines={defines}
+        onUpdate={bindSceneUniforms(uniforms)}
+        vertexShader={VEIL_VERTEX}
+        fragmentShader={THREAD_FRAGMENT}
+        side={THREE.DoubleSide}
+        forceSinglePass
+        transparent
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
+    </mesh>
+  )
 }
 
-function CrestLine2Group({ polylines, color, linewidth, opacity, renderOrder }: { polylines: Float32Array[]; color: string; linewidth: number; opacity: number; renderOrder: number }) {
-  const { size } = useThree()
-  const group = useMemo(() => {
-    const g = new THREE.Group()
-    for (let i = 0; i < polylines.length; i += 1) {
-      const lineGeometry = new LineGeometry()
-      lineGeometry.setPositions(polylines[i])
-      const lineMaterial = new LineMaterial({
-        color,
-        linewidth,
-        transparent: true,
-        opacity,
-        depthTest: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        alphaToCoverage: true,
-        worldUnits: false,
-      })
-      const line = new Line2(lineGeometry, lineMaterial)
-      line.frustumCulled = false
-      line.renderOrder = renderOrder
-      g.add(line)
-    }
-    return g
-  }, [polylines, color, linewidth, opacity, renderOrder])
-
-  useEffect(() => {
-    group.traverse((object) => {
-      if (object instanceof Line2) {
-        const material = object.material as LineMaterial
-        material.resolution.set(size.width, size.height)
-      }
-    })
-  }, [group, size.height, size.width])
-
-  useEffect(() => {
-    return () => {
-      group.traverse((object) => {
-        if (object instanceof Line2) {
-          ;(object.geometry as LineGeometry).dispose()
-          ;(object.material as LineMaterial).dispose()
-        }
-      })
-      group.clear()
-    }
-  }, [group])
-
-  return <primitive object={group} />
+// R3F copies individual uniform descriptors when applied as props. Keep the shared clock by reference.
+function bindSceneUniforms(uniforms: SharedUniforms) {
+  return (material: THREE.ShaderMaterial) => {
+    material.uniforms = uniforms
+  }
 }
 
 function BackgroundPlane({ uniforms }: { uniforms: SharedUniforms }) {
   return (
     <mesh position={[0, 0, -0.6]} frustumCulled={false} renderOrder={0}>
-      <planeGeometry args={[6, 4]} />
-      <shaderMaterial uniforms={uniforms} vertexShader={FULLSCREEN_VERTEX} fragmentShader={BACKGROUND_FRAGMENT} depthWrite={false} depthTest={false} />
+      <planeGeometry args={[2, 2]} />
+      <shaderMaterial
+        key={FULLSCREEN_VERTEX + BACKGROUND_FRAGMENT}
+        onUpdate={bindSceneUniforms(uniforms)}
+        vertexShader={FULLSCREEN_VERTEX}
+        fragmentShader={BACKGROUND_FRAGMENT}
+        depthWrite={false}
+        depthTest={false}
+      />
     </mesh>
   )
 }
@@ -1316,7 +1193,7 @@ function ParticleCloud({ geometry, uniforms }: { geometry: THREE.BufferGeometry;
   return (
     <points geometry={geometry} frustumCulled={false} renderOrder={2}>
       <shaderMaterial
-        uniforms={uniforms}
+        onUpdate={bindSceneUniforms(uniforms)}
         vertexShader={POINT_VERTEX}
         fragmentShader={POINT_FRAGMENT}
         transparent
@@ -1331,159 +1208,100 @@ function ParticleCloud({ geometry, uniforms }: { geometry: THREE.BufferGeometry;
 function LowerNodeMesh({ geometry, uniforms }: { geometry: THREE.InstancedBufferGeometry; uniforms: SharedUniforms }) {
   return (
     <mesh geometry={geometry} frustumCulled={false} renderOrder={6}>
-      <shaderMaterial uniforms={uniforms} vertexShader={NODE_VERTEX} fragmentShader={NODE_FRAGMENT} transparent depthWrite={false} depthTest={true} blending={THREE.NormalBlending} />
+      <shaderMaterial onUpdate={bindSceneUniforms(uniforms)} vertexShader={NODE_VERTEX} fragmentShader={NODE_FRAGMENT} transparent depthWrite={false} depthTest={true} blending={THREE.NormalBlending} />
     </mesh>
   )
 }
 
-function ComposerLayer({ profile, reducedMotion }: { profile: QualityProfile; reducedMotion: boolean }) {
-  const { gl, scene, camera, size, viewport } = useThree()
+function ComposerLayer({ profile, ratio }: { profile: QualityProfile; ratio: number }) {
+  const { gl, scene, camera, size, invalidate } = useThree()
   const composerRef = useRef<EffectComposer | null>(null)
-  const bloomRef = useRef<UnrealBloomPass | null>(null)
-  const postPassRef = useRef<ShaderPass | null>(null)
-  const fxaaRef = useRef<ShaderPass | null>(null)
-  const postTimeRef = useRef(0)
 
   useEffect(() => {
-    if (reducedMotion && !profile.bloom) return
     const composer = new EffectComposer(gl)
+    const width = Math.round(size.width * ratio)
+    const height = Math.round(size.height * ratio)
+    const context = gl.getContext()
+    const supported: number[] = context instanceof WebGL2RenderingContext
+      ? Array.from(context.getInternalformatParameter(context.RENDERBUFFER, context.RGBA16F, context.SAMPLES))
+      : []
+    const limit = width * height > 4_000_000 ? 2 : 4
+    const samples = Math.max(0, ...supported.filter(value => value > 1 && value <= limit))
+
+    // RenderPass and bloom use the scene buffer. Post and output swap twice per frame.
+    composer.readBuffer.samples = samples
+    composer.readBuffer.depthBuffer = false
+    composer.writeBuffer.depthBuffer = false
+    composer.setPixelRatio(ratio)
+    composer.setSize(size.width, size.height)
     composer.addPass(new RenderPass(scene, camera))
 
     if (profile.bloom) {
-      const bloom = new UnrealBloomPass(
-        new THREE.Vector2(BLOOM_BUFFER_SIZE, BLOOM_BUFFER_SIZE),
-        profile.tier === 'high' ? 0.52 : 0.38,
-        0.28,
-        0.79,
-      )
-      bloom.setSize(BLOOM_BUFFER_SIZE, BLOOM_BUFFER_SIZE)
+      const scale = Math.min(1, 960 / Math.max(width, height))
+      const bloomSize = new THREE.Vector2(Math.round(width * scale), Math.round(height * scale))
+      const bloom = new UnrealBloomPass(bloomSize, 0.24, 0.24, 0.92)
       composer.addPass(bloom)
-      bloomRef.current = bloom
+      bloom.setSize(bloomSize.x, bloomSize.y)
     }
 
     const postPass = new ShaderPass({
       uniforms: {
         tDiffuse: { value: null },
-        uTime: { value: 0 },
-        uResolution: { value: new THREE.Vector2(size.width, size.height) },
-        uGrain: { value: reducedMotion ? 0.028 : 0.048 },
+        uResolution: { value: new THREE.Vector2(width, height) },
+        uGrain: { value: 0.0015 },
         uVignette: { value: 0.23 },
-        uChromatic: { value: profile.chromatic ? 0.00075 : 0 },
       },
       vertexShader: POST_VERTEX,
       fragmentShader: POST_FRAGMENT,
     })
     composer.addPass(postPass)
-    postPassRef.current = postPass
-
     composer.addPass(new OutputPass())
-    const fxaa = new ShaderPass(FXAAShader)
-    composer.addPass(fxaa)
-    fxaaRef.current = fxaa
+    if (!samples) {
+      const fxaa = new ShaderPass(FXAAShader)
+      fxaa.material.uniforms.resolution.value.set(1 / width, 1 / height)
+      composer.addPass(fxaa)
+    }
 
     composerRef.current = composer
+    invalidate()
     return () => {
+      for (const pass of composer.passes) pass.dispose()
       composer.dispose()
       composerRef.current = null
-      bloomRef.current = null
-      postPassRef.current = null
-      fxaaRef.current = null
     }
-  }, [camera, gl, profile.bloom, profile.chromatic, profile.tier, reducedMotion, scene, size.height, size.width])
-
-  useEffect(() => {
-    if (!composerRef.current) return
-    const pixelRatio = Math.min(viewport.dpr, profile.dpr, MAX_RENDER_DPR)
-    composerRef.current.setPixelRatio(pixelRatio)
-    composerRef.current.setSize(size.width, size.height)
-    bloomRef.current?.setSize(BLOOM_BUFFER_SIZE, BLOOM_BUFFER_SIZE)
-    const fxaa = fxaaRef.current
-    if (fxaa) {
-      const resolutionUniform = fxaa.material.uniforms.resolution
-      if (resolutionUniform?.value) {
-        resolutionUniform.value.set(1 / (size.width * pixelRatio), 1 / (size.height * pixelRatio))
-      }
-    }
-    const postPass = postPassRef.current
-    if (postPass) {
-      const resolution = postPass.material.uniforms.uResolution
-      if (resolution?.value) {
-        resolution.value.set(size.width, size.height)
-      }
-    }
-  }, [profile.dpr, size.height, size.width, viewport.dpr])
+  }, [camera, gl, invalidate, profile.bloom, ratio, scene, size.height, size.width])
 
   useFrame((_, delta) => {
-    if (!composerRef.current) return
-    const frameDelta = Math.min(delta, 0.05)
-    const postPass = postPassRef.current
-    if (postPass) {
-      postTimeRef.current += frameDelta
-      postPass.material.uniforms.uTime.value = postTimeRef.current
-    }
-    composerRef.current.render(frameDelta)
+    composerRef.current?.render(Math.min(delta, 0.05))
   }, 1)
 
   return null
 }
 
 function MotionController({
+  ratio,
   uniforms,
   reducedMotion,
-  groupRef,
-  tick,
 }: {
+  ratio: number
   uniforms: SharedUniforms
   reducedMotion: boolean
-  groupRef: React.RefObject<THREE.Group | null>
-  tick: number
 }) {
   const { invalidate } = useThree()
-  const pointer = useThree((state) => state.pointer)
   const viewport = useThree((state) => state.viewport)
   const size = useThree((state) => state.size)
-  const previousSmooth = useRef(new THREE.Vector2(0, 0))
-  const velocityTarget = useRef(new THREE.Vector2(0, 0))
-  const elapsedTime = useRef(0)
-
-  useEffect(() => {
-    elapsedTime.current = 0
-  }, [uniforms])
-
   useEffect(() => {
     invalidate()
-  }, [invalidate, reducedMotion, tick])
+  }, [invalidate, reducedMotion, uniforms])
 
   useEffect(() => {
     uniforms.uResolution.value.set(size.width, size.height)
     uniforms.uViewport.value.set(viewport.width, viewport.height)
-    uniforms.uDpr.value = Math.min(viewport.dpr, MAX_RENDER_DPR)
-  }, [size.height, size.width, uniforms, viewport.dpr, viewport.height, viewport.width])
+    uniforms.uDpr.value = ratio
+  }, [size.height, size.width, uniforms, ratio, viewport.height, viewport.width])
 
   useFrame((_, delta) => {
-    const frameDelta = Math.min(delta, 0.05)
-    const decayA = 1 - Math.exp(-frameDelta * 12)
-    const decayB = 1 - Math.exp(-frameDelta * 18)
-    elapsedTime.current += frameDelta
-    uniforms.uTime.value = elapsedTime.current
-    uniforms.uDelta.value = frameDelta
-    uniforms.uPointer.value.set(pointer.x, pointer.y)
-
-    const smooth = uniforms.uPointerSmooth.value
-    smooth.x += (pointer.x - smooth.x) * decayA
-    smooth.y += (pointer.y - smooth.y) * decayA
-
-    velocityTarget.current.copy(smooth).sub(previousSmooth.current).multiplyScalar(1 / Math.max(frameDelta, 1e-4))
-    const velocity = uniforms.uPointerVelocity.value
-    velocity.x += (velocityTarget.current.x - velocity.x) * decayB
-    velocity.y += (velocityTarget.current.y - velocity.y) * decayB
-    previousSmooth.current.copy(smooth)
-
-    if (groupRef.current) {
-      const amp = uniforms.uParallaxAmp.value
-      groupRef.current.position.x = smooth.x * amp.x
-      groupRef.current.position.y = smooth.y * amp.y
-    }
+    if (!reducedMotion) uniforms.uTime.value += Math.min(delta, 0.08)
   })
 
   return null
@@ -1493,7 +1311,7 @@ function OrthoLock() {
   const { camera, size, invalidate } = useThree()
   useEffect(() => {
     const ortho = camera as THREE.OrthographicCamera
-    ortho.zoom = size.height * 0.38
+    ortho.zoom = size.height * ORTHO_SCALE
     ortho.updateProjectionMatrix()
     invalidate()
   }, [camera, invalidate, size.height])
@@ -1501,70 +1319,85 @@ function OrthoLock() {
 }
 
 function AuthMeshScene({
+  style,
   mode,
   profile,
   reducedMotion,
-  tick,
 }: {
+  style: ThreadStyle
   mode: AuthMode
   profile: QualityProfile
   reducedMotion: boolean
-  tick: number
 }) {
-  const groupRef = useRef<THREE.Group>(null)
   const viewport = useThree((state) => state.viewport)
 
   const textures = useMemo(() => buildMaskTextures(), [])
   const uniforms = useMemo(() => createSharedUniforms(textures, profile, reducedMotion), [profile, reducedMotion, textures])
   const spine = useMemo(() => buildSpine(mode), [mode])
   const particles = useMemo(() => buildParticleGeometry(mode, profile, spine), [mode, profile, spine])
+  const threads = useMemo(() => buildThreadLoops(spine, style), [spine, style])
+  const veil = useMemo(() => buildVeil(spine, style, profile.tier), [spine, style, profile.tier])
   const lowerNodes = useMemo(() => buildLowerNodes(mode, profile, spine), [mode, profile, spine])
-  const curves = useMemo(() => buildCurves(mode, profile, spine, lowerNodes.links), [lowerNodes.links, mode, profile, spine])
 
   useEffect(() => {
     return () => {
       particles.dispose()
-      lowerNodes.geometry.dispose()
+      lowerNodes.dispose()
       textures.tex0.dispose()
       textures.tex1.dispose()
       textures.tex2.dispose()
     }
-  }, [lowerNodes.geometry, particles, textures.tex0, textures.tex1, textures.tex2])
+  }, [lowerNodes, particles, textures.tex0, textures.tex1, textures.tex2])
+
+  const size = useThree((state) => state.size)
+  const [nativeOnly, setNativeOnly] = useState(false)
+  const slowFrames = useRef(0)
+  const budgetRatio = Math.max(1, Math.sqrt(MAX_SCENE_PIXELS / Math.max(1, size.width * size.height)))
+  const nativeRatio = Math.min(viewport.dpr, profile.dpr, budgetRatio)
+  const ratio = nativeOnly || profile.tier === 'low'
+    ? nativeRatio
+    : Math.min(2, budgetRatio)
+
+  // Sustained slow frames trigger one downgrade, avoiding oscillation or repeated allocations.
+  useFrame((_, delta) => {
+    if (ratio <= nativeRatio || reducedMotion) return
+    slowFrames.current = delta > 0.022 ? slowFrames.current + 1 : Math.max(0, slowFrames.current - 1)
+    if (slowFrames.current >= 30) setNativeOnly(true)
+  })
 
   const xScale = viewport.aspect
 
   return (
     <>
       <OrthoLock />
-      <MotionController uniforms={uniforms} reducedMotion={reducedMotion} groupRef={groupRef} tick={tick} />
-      <group ref={groupRef} scale={[xScale, 1, 1]}>
-        <BackgroundPlane uniforms={uniforms} />
-        <WideLineSegments positions={curves.atmosphere} color="#9a9a9d" linewidth={0.78} opacity={0.22} renderOrder={1} />
-        <WideLineSegments positions={curves.terminals} color="#dddddf" linewidth={1.08} opacity={0.34} renderOrder={1} />
-        <WideLineSegments positions={curves.vertical} color="#d5d5d8" linewidth={1.02} opacity={0.34} renderOrder={1} />
-        <WideLineSegments positions={curves.ribbons} color="#f0f0f2" linewidth={1.86} opacity={0.42} renderOrder={3} blending={THREE.AdditiveBlending} />
-        <WideLineSegments positions={curves.waist} color="#c4c4c7" linewidth={0.92} opacity={0.2} renderOrder={4} />
-        <WideLineSegments positions={curves.lowerLinks} color="#9a9a9d" linewidth={0.92} opacity={0.22} renderOrder={5} />
-        <CrestLine2Group polylines={curves.crestPolylines} color="#fcfcfd" linewidth={1.9} opacity={0.38} renderOrder={3} />
+      <MotionController ratio={ratio} uniforms={uniforms} reducedMotion={reducedMotion} />
+      <BackgroundPlane uniforms={uniforms} />
+      <group scale={[xScale, 1, 1]}>
+        <ThreadVeil geometry={veil} style={style} uniforms={uniforms} />
+        <mesh geometry={threads} renderOrder={4}>
+          <shaderMaterial
+            onUpdate={bindSceneUniforms(uniforms)}
+            vertexShader={THREAD_VERTEX}
+            fragmentShader={THREAD_FRAGMENT}
+            side={THREE.DoubleSide}
+            forceSinglePass
+            transparent
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
+        </mesh>
         <ParticleCloud geometry={particles} uniforms={uniforms} />
-        <LowerNodeMesh geometry={lowerNodes.geometry} uniforms={uniforms} />
+        <LowerNodeMesh geometry={lowerNodes} uniforms={uniforms} />
       </group>
-      <ComposerLayer profile={profile} reducedMotion={reducedMotion} />
+      <ComposerLayer profile={profile} ratio={ratio} />
     </>
   )
 }
 
 export function AuthGenerativeVisual({ mode }: AuthGenerativeVisualProps) {
+  const style = getThreadStyle()
   const reducedMotion = usePrefersReducedMotion()
   const profile = useMemo(() => selectQuality(reducedMotion), [reducedMotion])
-  const [tick, setTick] = useState(0)
-
-  useEffect(() => {
-    if (reducedMotion) return
-    const id = setInterval(() => setTick((value) => value + 1), 1000 / TARGET_FPS)
-    return () => clearInterval(id)
-  }, [reducedMotion])
-
   const dprMax = Math.min(
     MAX_RENDER_DPR,
     profile.dpr,
@@ -1578,7 +1411,7 @@ export function AuthGenerativeVisual({ mode }: AuthGenerativeVisualProps) {
         orthographic
         dpr={[1, dprMax]}
         performance={{ min: 0.5, debounce: 200 }}
-        frameloop="demand"
+        frameloop={reducedMotion ? 'demand' : 'always'}
         gl={{ alpha: true, antialias: false, powerPreference: 'default' }}
         onCreated={({ gl }) => {
           gl.setPixelRatio(Math.min(gl.getPixelRatio(), MAX_RENDER_DPR))
@@ -1586,25 +1419,9 @@ export function AuthGenerativeVisual({ mode }: AuthGenerativeVisualProps) {
           gl.outputColorSpace = THREE.SRGBColorSpace
         }}
       >
-        <AuthMeshScene mode={mode} profile={profile} reducedMotion={reducedMotion} tick={tick} />
+        <AuthMeshScene style={style} mode={mode} profile={profile} reducedMotion={reducedMotion} />
       </Canvas>
-      <div className="auth-generative-grain" />
       <div className="auth-generative-vignette" />
-      <div className="auth-micro-type auth-micro-type--left">
-        <span>CYBERLAB TRACKER</span>
-        <span>LAYERED FIELD / AUTH MESH</span>
-        <span>CAVITY MASK APPLIED</span>
-        <span>CORE DENSITY LOCKED</span>
-        <span>LOWER GRAPH NORMALIZED</span>
-      </div>
-      <div className="auth-micro-type auth-micro-type--right">
-        <span>SCENE MODE: {mode.toUpperCase()}</span>
-        <span>ORTHOGRAPHIC CANVAS</span>
-        <span>LINE2 + SHADER POINTS</span>
-        <span>RIGHT RESERVE ACTIVE</span>
-        <span>WAIST PINCH / VEIL READY</span>
-      </div>
-      <div className="auth-micro-type auth-micro-type--bottom">NOCTURNE AUTH FIELD / STRUCTURE STUDY</div>
     </div>
   )
 }

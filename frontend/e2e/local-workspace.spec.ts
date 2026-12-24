@@ -22,11 +22,24 @@ test('protects private routes and shows API authentication errors', async ({ pag
 
   await expect(page).toHaveURL(/\/login$/)
   await page.getByLabel('Email').fill('missing@example.test')
-  await page.getByLabel('Password').fill(TEST_PASSWORD)
+  await page.getByLabel('Password', { exact: true }).fill(TEST_PASSWORD)
   await page.getByRole('button', { name: 'Sign in' }).click()
 
   await expect(page.getByText('Invalid email or password', { exact: true })).toBeVisible()
   await expect(page).toHaveURL(/\/login$/)
+})
+
+test('keeps the login password masked until explicitly revealed', async ({ page }) => {
+  await page.goto('/login')
+  const password = page.getByLabel('Password', { exact: true })
+  await expect(password).toHaveValue('')
+  await expect(password).toHaveAttribute('type', 'password')
+  await password.fill(TEST_PASSWORD)
+  await page.getByRole('button', { name: 'Show password' }).click()
+  await expect(password).toHaveAttribute('type', 'text')
+  await page.getByRole('button', { name: 'Hide password' }).click()
+  await expect(password).toHaveAttribute('type', 'password')
+  await expect(password).toHaveValue(TEST_PASSWORD)
 })
 
 test('creates a local subject and task and exposes them across workspace views', async ({ page }) => {
