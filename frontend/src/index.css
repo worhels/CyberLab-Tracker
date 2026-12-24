@@ -1705,6 +1705,12 @@ textarea {
 
 @layer components {
   .auth-shell {
+    --auth-width: 20rem;
+    --auth-gutter: clamp(3rem, 5vw, 7rem);
+    --auth-ink: #f2f0ea;
+    --auth-muted: #abb0bb;
+    --auth-line: rgb(239 243 255 / 17%);
+    color-scheme: dark;
     position: relative;
     min-height: 100vh;
     overflow: hidden;
@@ -1829,52 +1835,49 @@ textarea {
   .auth-panel {
     position: relative;
     z-index: 8;
-    display: flex;
-    min-height: 100vh;
+    display: grid;
     align-items: center;
-    justify-content: flex-end;
-    padding: clamp(1.5rem, 4vw, 4rem) clamp(3rem, 5vw, 7rem) clamp(1.5rem, 4vw, 4rem) 1.5rem;
+    width: min(100%, var(--auth-width));
+    min-height: 100svh;
+    margin: 0 var(--auth-gutter) 0 auto;
+    padding-block: 6rem 3rem;
   }
 
   .auth-card {
-    width: 100%;
-    max-width: min(320px, calc(100vw - 2.3rem));
-    padding: clamp(1.25rem, 2.5vw, 1.65rem);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    background:
-      linear-gradient(180deg, rgba(37, 36, 33, 0.66), rgba(21, 20, 17, 0.72)),
-      rgba(21, 20, 17, 0.72);
-    box-shadow:
-      0 16px 42px rgba(0, 0, 0, 0.34),
-      0 0 0 1px rgba(0, 0, 0, 0.18),
-      inset 0 1px 0 rgba(242, 240, 234, 0.05);
-    backdrop-filter: none;
+    min-width: 0;
+    padding: 1.5rem;
+    border: 1px solid rgb(255 255 255 / 10%);
+    border-radius: var(--r-sm);
+    color: var(--auth-ink);
+    background: rgb(15 16 19 / 86%);
+  }
+
+  .auth-shell--login .auth-card {
+    padding-bottom: 0.85rem;
   }
 
   .auth-card-heading {
-    margin-bottom: 1.65rem;
+    margin-bottom: 1.2rem;
   }
 
   .auth-brand {
-    margin: 0 0 1.1rem;
-    color: #bcb8ae;
-    font-size: 0.78rem;
-    font-weight: 650;
+    color: var(--auth-muted);
+    margin-bottom: 0.85rem;
+    font: 500 0.69rem/1.3 ui-monospace, Consolas, monospace;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
   }
 
   .auth-card-heading h1 {
-    margin: 0;
-    color: #f2f0ea;
-    font-size: clamp(1.25rem, 2.5vw, 1.55rem);
-    font-weight: 650;
-    line-height: 1.1;
+    font-size: 1.625rem;
+    font-weight: 550;
+    letter-spacing: -0.045em;
+    line-height: 1.13;
   }
 
   .auth-card-heading p:last-child {
-    margin: 0.55rem 0 0;
-    color: #8d8a84;
+    margin-top: 0.35rem;
+    color: var(--auth-muted);
     font-size: 0.94rem;
   }
 
