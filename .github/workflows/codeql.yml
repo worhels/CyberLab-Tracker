@@ -5,7 +5,8 @@ on:
   push:
     branches:
       - main
-      - develop
+      - frontend
+      - backend
       - "agent/**"
   schedule:
     - cron: "24 3 * * 1"
