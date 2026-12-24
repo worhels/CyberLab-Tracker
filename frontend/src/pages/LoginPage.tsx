@@ -1,3 +1,4 @@
+import { Eye, EyeOff } from 'lucide-react'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { AuthShell } from '../components/auth/AuthShell'
@@ -10,6 +11,7 @@ export function LoginPage() {
   const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -32,6 +34,7 @@ export function LoginPage() {
   }
 
   const useDemoAccount = () => {
+    setShowPassword(false)
     setEmail('demo@cyberlab.dev')
     setPassword('password123')
     setError('')
@@ -60,17 +63,29 @@ export function LoginPage() {
               onChange={(event) => setEmail(event.target.value)}
             />
           </div>
-          <label className="block">
-            <span className="auth-label">Password</span>
-            <input
-              required
-              autoComplete="current-password"
-              className="auth-field"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </label>
+          <div>
+            <label className="auth-label" htmlFor="login-password">Password</label>
+            <div className="login-control">
+              <input
+                id="login-password"
+                name="password"
+                autoComplete="current-password"
+                className="auth-field"
+                type={showPassword ? 'text' : 'password'}
+                placeholder="Enter your password"
+                required
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword(value => !value)}
+              >
+                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+          </div>
         </div>
 
         {error ? <p role="alert" className="auth-error">{error}</p> : null}

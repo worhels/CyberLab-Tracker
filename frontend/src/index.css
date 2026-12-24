@@ -1917,6 +1917,36 @@ textarea {
     box-shadow: 0 0 0 3px rgb(255 255 255 / 8%);
   }
 
+  .login-control {
+    position: relative;
+    display: flex;
+    align-items: center;
+    color: var(--auth-muted);
+  }
+
+  #login-password {
+    padding-right: 3rem;
+  }
+
+  .login-control input::-ms-reveal {
+    display: none;
+  }
+
+  .login-control button {
+    position: absolute;
+    right: 0.2rem;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--r-xs);
+  }
+
+  .login-control:focus-within,
+  .login-control button:hover {
+    color: var(--auth-ink);
+  }
+
   .auth-shell :is(button, a):focus-visible {
     outline: 2px solid var(--auth-ink);
     outline-offset: 3px;
