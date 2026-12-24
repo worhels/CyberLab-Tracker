@@ -230,6 +230,27 @@ void main() {
 }
 `
 
+// Each particle traverses a short section of the bundle. Fade the ends before
+// recycling so the position wrap is never visible, even at low frame rates.
+const PARTICLE_FLOW = `
+float flowParticle(inout vec3 p, float time, float seed, float speed) {
+  float progress = fract(seed * 17.37 + time * (0.105 + speed * 0.095));
+  float travel = (progress - 0.5) * 0.36;
+  float freedom = smoothstep(0.08, 0.48, abs(p.y - 0.04));
+  float fade = smoothstep(0.0, 0.17, progress) * smoothstep(0.0, 0.17, 1.0 - progress);
+  float moving = smoothstep(0.0, 0.08, freedom);
+  freedom *= mix(fade, 1.0, moving);
+  float y = p.y - 0.04;
+  float nextY = y - freedom * travel;
+  float bend = smoothstep(0.13, 1.26, abs(nextY)) - smoothstep(0.13, 1.26, abs(y));
+  float swirl = seed * 31.4 + progress * 4.5;
+  p.x += 0.37 * bend + freedom * 0.016 * sin(swirl);
+  p.y = nextY + 0.04;
+  p.z += freedom * 0.028 * cos(swirl);
+  return mix(1.0, fade, moving);
+}
+`
+
 const POINT_VERTEX = `
 precision highp float;
 attribute vec3 aBasePosition;
@@ -239,21 +260,13 @@ attribute vec4 aParams1;
 attribute vec4 aColor;
 
 uniform float uTime;
-uniform float uDelta;
 uniform vec2 uViewport;
 uniform vec2 uResolution;
 uniform float uDpr;
 uniform sampler2D uMaskTex0;
 uniform sampler2D uMaskTex1;
 uniform sampler2D uMaskTex2;
-uniform vec2 uPointer;
-uniform vec2 uPointerSmooth;
-uniform vec2 uPointerVelocity;
-uniform vec2 uParallaxAmp;
-uniform float uRepulseRadius;
-uniform float uRepulseStrength;
 uniform float uDistortGain;
-uniform float uCursorGlow;
 uniform float uVeilMotion;
 uniform float uCoreAlpha;
 uniform float uCoreContrast;
@@ -266,6 +279,7 @@ varying vec4 vColor;
 varying float vAlpha;
 varying float vGroup;
 
+${PARTICLE_FLOW}
 void main() {
   vec3 base = aBasePosition;
   vec3 secondary = aSecondaryPosition;
@@ -278,7 +292,7 @@ void main() {
   float seed = aParams1.z;
   float density = aParams1.w;
 
-  float oscillation = sin(uTime * (0.35 + speed) + phase) * 0.5 + 0.5;
+  float oscillation = sin(uTime * (0.18 + speed * 0.25) + phase) * 0.5 + 0.5;
   vec3 pos = mix(base, secondary, oscillation);
   pos.x += sin(uTime * (0.16 + speed * 0.3) + seed * 7.3 + pos.y * 2.4) * uDistortGain;
   pos.y += cos(uTime * (0.14 + speed * 0.2) + seed * 5.7 + pos.x * 3.1) * uDistortGain * 0.75;
@@ -290,18 +304,14 @@ void main() {
   float dust = texture2D(uMaskTex1, screenUv).g;
   float ribbon = texture2D(uMaskTex2, screenUv).r;
 
-  vec2 pointer = uPointerSmooth;
-  float d = length(pos.xy - pointer);
-  float falloff = exp(-pow(d / max(uRepulseRadius, 1e-4), 2.0));
-  vec2 repulseDir = normalize(pos.xy - pointer + vec2(1e-4, -1e-4));
-  pos.xy += repulseDir * (uRepulseStrength * falloff);
-  pos.xy += pointer * vec2(uParallaxAmp.x, uParallaxAmp.y);
-  pos.xy += uPointerVelocity * 0.00035;
-  pos.z += (falloff * 0.05 + ribbon * 0.03 - cavity * 0.07) + depthBias;
+  pos.z += (ribbon * 0.03 - cavity * 0.07) + depthBias;
 
   float motion = sin(uTime * (uVeilMotion + speed * 0.15) + phase + pos.y * 5.0);
   pos.x += motion * 0.004 * (groupId < 2.5 ? 1.0 : 0.5);
 
+  // Pin particles at the crossing.
+  pos = mix(base, pos, smoothstep(0.04, 0.24, abs(base.y - 0.04)));
+  float life = flowParticle(pos, uTime, seed, speed);
   vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
   gl_Position = projectionMatrix * mvPosition;
 
@@ -316,14 +326,15 @@ void main() {
     groupScale = mix(0.85, 1.15, veil);
   }
 
-  float cursorGlow = uCursorGlow * falloff;
-  gl_PointSize = max(0.2, size * groupScale * uDpr * (1.0 + cursorGlow * 0.85)) * 0.55;
-  gl_PointSize *= 1.0 + abs(mvPosition.z) * 0.03;
+  // A soft footprint keeps subpixel particles continuous across pixel boundaries.
+  float diameter = size * groupScale * uDpr * 0.53;
+  gl_PointSize = max(3.2, diameter * 1.75);
+  float coverage = clamp((diameter * diameter + 0.42) / (gl_PointSize * gl_PointSize), 0.0, 1.0);
 
   float groupAlpha = alpha;
   if (groupId > 2.5) {
     groupAlpha *= uDustGain * mix(0.45, 1.0, dust);
-    groupAlpha *= 1.0 + sin(uTime * (uDustMotion * 4.0 + seed * 2.0)) * 0.12;
+    groupAlpha *= 1.0 + sin(uTime * (uDustMotion * 4.0 + seed * 0.35)) * 0.12;
   } else if (groupId > 1.5) {
     groupAlpha *= mix(0.7, 1.45, ribbon);
   } else if (groupId > 0.5) {
@@ -340,10 +351,9 @@ void main() {
     vec3 warm = vec3(0.64, 0.57, 0.44);
     color = mix(color, mix(cool, warm, fract(seed * 13.7)), accent);
   }
-  color += cursorGlow * 0.06;
 
   vColor = vec4(color, aColor.a);
-  vAlpha = max(0.0, groupAlpha);
+  vAlpha = max(0.0, groupAlpha) * coverage * life;
   vGroup = groupId;
 }
 `
