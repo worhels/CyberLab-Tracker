@@ -453,11 +453,9 @@ void main() {
 const POST_FRAGMENT = `
 precision highp float;
 uniform sampler2D tDiffuse;
-uniform float uTime;
 uniform vec2 uResolution;
 uniform float uGrain;
 uniform float uVignette;
-uniform float uChromatic;
 varying vec2 vUv;
 
 float hash(vec2 p) {
@@ -466,22 +464,21 @@ float hash(vec2 p) {
 
 void main() {
   vec2 uv = vUv;
-  vec2 px = 1.0 / max(uResolution, vec2(1.0));
-  vec3 color;
-  if (uChromatic > 0.0) {
-    float ca = uChromatic * (0.4 + smoothstep(0.4, 0.95, uv.x));
-    color.r = texture2D(tDiffuse, uv + vec2(ca, 0.0)).r;
-    color.g = texture2D(tDiffuse, uv).g;
-    color.b = texture2D(tDiffuse, uv - vec2(ca, 0.0)).b;
-  } else {
-    color = texture2D(tDiffuse, uv).rgb;
-  }
+  // Filter subpixel coverage within one output pixel before tone mapping.
+  vec2 tap = vec2(0.85) / uResolution;
+  vec3 color = texture2D(tDiffuse, uv).rgb * 0.6;
+  color += 0.1 * (texture2D(tDiffuse, uv + tap).rgb + texture2D(tDiffuse, uv - tap).rgb
+                + texture2D(tDiffuse, uv + vec2(tap.x, -tap.y)).rgb
+                + texture2D(tDiffuse, uv + vec2(-tap.x, tap.y)).rgb);
 
-  float grain = hash(floor((uv + vec2(uTime * 0.01, -uTime * 0.005)) * uResolution)) - 0.5;
+  // Compress only the overlapping highlights, retaining a smooth slope at the knee.
+  vec3 excess = max(color - 0.65, vec3(0.0));
+  color -= excess * excess / (excess + 1.35);
+  float grain = hash(floor(uv * uResolution)) - 0.5;
   color += grain * uGrain;
 
   vec2 p = uv * 2.0 - 1.0;
-  float vig = smoothstep(1.12, 0.26, length(p * vec2(0.86, 1.0)));
+  float vig = 1.0 - smoothstep(0.26, 1.12, length(p * vec2(0.86, 1.0)));
   color *= mix(1.0 - uVignette, 1.0, vig);
 
   gl_FragColor = vec4(color, 1.0);
