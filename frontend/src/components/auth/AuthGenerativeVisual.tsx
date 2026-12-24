@@ -177,52 +177,56 @@ const FULLSCREEN_VERTEX = `
 varying vec2 vUv;
 void main() {
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
 }
 `
 
 const BACKGROUND_FRAGMENT = `
 precision highp float;
 uniform float uTime;
-uniform sampler2D uMaskTex0;
-uniform sampler2D uMaskTex1;
-uniform sampler2D uMaskTex2;
-uniform float uHazeGain;
-uniform float uLeftLightBias;
-uniform float uVeilAlpha;
-uniform float uRibbonBoost;
-uniform float uCavityStrength;
+uniform vec2 uResolution;
 varying vec2 vUv;
 
 float hash(vec2 p) {
-  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float stars(vec2 pixels, float spacing, float radius, float amplitude) {
+  vec2 cell = floor(pixels / spacing);
+  vec2 center = 0.12 + 0.76 * vec2(hash(cell), hash(cell + 51.0));
+  vec2 d = (fract(pixels / spacing) - center) * spacing / radius;
+  float seed = hash(cell + 17.0);
+  float light = smoothstep(0.57, 1.0, seed);
+  // Keep the phase attached to the star as the field drifts across pixels.
+  float phase = 6.2831853 * hash(cell + spacing);
+  float rate = mix(0.38, 0.72, hash(cell - spacing));
+  float shimmer = 0.76 * sin(rate * uTime + phase)
+                + 0.24 * sin(rate * 0.53 * uTime + 2.0 * phase);
+  float intensity = light * light * (1.0 + amplitude * shimmer);
+  return intensity * (exp(-dot(d, d)) + 0.026 * exp(-0.085 * dot(d, d)));
 }
 
 void main() {
   vec2 uv = vUv;
-  float leftHaze = texture2D(uMaskTex0, uv).r * uHazeGain;
-  float upperVeil = texture2D(uMaskTex0, uv).g * uVeilAlpha;
-  float core = texture2D(uMaskTex0, uv).b;
-  float cavity = texture2D(uMaskTex0, uv).a * uCavityStrength;
-  float lower = texture2D(uMaskTex1, uv).r;
-  float dust = texture2D(uMaskTex1, uv).g;
-  float ribbon = texture2D(uMaskTex2, uv).r * uRibbonBoost;
-  float rightReserve = smoothstep(0.62, 0.9, uv.x);
+  vec2 p = uv - vec2(0.224, 0.509);
+  p.x *= uResolution.x / max(1.0, uResolution.y);
+  float time = 0.007 * uTime;
+  vec2 drift = vec2(time, -0.45 * time);
 
-  vec3 base = mix(vec3(0.070, 0.070, 0.074), vec3(0.012, 0.012, 0.013), smoothstep(0.4, 0.9, uv.x));
-  base += vec3(0.58, 0.58, 0.60) * leftHaze * (0.19 + uLeftLightBias * 0.16);
-  base += vec3(0.84, 0.84, 0.86) * upperVeil * 0.12;
-  base += vec3(0.80, 0.80, 0.82) * ribbon * 0.09;
-  base += vec3(0.22, 0.22, 0.24) * core * 0.08;
-  base += vec3(0.16, 0.16, 0.17) * lower * 0.05;
-  base += vec3(0.65, 0.65, 0.67) * dust * 0.025;
-  base *= 1.0 - rightReserve * 0.84;
-  base *= 1.0 - cavity * 0.18;
+  // The horizon extends beyond the frame. Its dark interior keeps the form quiet.
+  float horizon = length(p - vec2(1.38, -0.14)) - 0.95;
+  float outside = smoothstep(-0.018, 0.036, horizon);
+  float rim = exp(-abs(horizon) * 44.0) * smoothstep(-0.16, 0.55, p.y);
+  vec3 color = vec3(0.0025, 0.003, 0.0045);
+  color += vec3(0.68, 0.8, 1.0) * rim * 0.014;
 
-  float grain = hash(floor((uv + vec2(uTime * 0.003, -uTime * 0.0015)) * vec2(960.0, 540.0))) - 0.5;
-  base += grain * 0.018;
-
-  gl_FragColor = vec4(base, 1.0);
+  vec2 pixels = uv * uResolution;
+  float distant = stars(pixels + drift * 28.0, 23.0, 0.62, 0.14);
+  float near = stars(pixels - drift * 155.0, 79.0, 0.95, 0.26);
+  color += vec3(0.86, 0.91, 1.0) * (distant * outside * 0.19 + near * (0.06 + 0.34 * outside));
+  gl_FragColor = vec4(color, 1.0);
 }
 `
 
@@ -1313,8 +1317,15 @@ function bindSceneUniforms(uniforms: SharedUniforms) {
 function BackgroundPlane({ uniforms }: { uniforms: SharedUniforms }) {
   return (
     <mesh position={[0, 0, -0.6]} frustumCulled={false} renderOrder={0}>
-      <planeGeometry args={[6, 4]} />
-      <shaderMaterial onUpdate={bindSceneUniforms(uniforms)} vertexShader={FULLSCREEN_VERTEX} fragmentShader={BACKGROUND_FRAGMENT} depthWrite={false} depthTest={false} />
+      <planeGeometry args={[2, 2]} />
+      <shaderMaterial
+        key={FULLSCREEN_VERTEX + BACKGROUND_FRAGMENT}
+        onUpdate={bindSceneUniforms(uniforms)}
+        vertexShader={FULLSCREEN_VERTEX}
+        fragmentShader={BACKGROUND_FRAGMENT}
+        depthWrite={false}
+        depthTest={false}
+      />
     </mesh>
   )
 }
@@ -1595,23 +1606,7 @@ export function AuthGenerativeVisual({ mode }: AuthGenerativeVisualProps) {
       >
         <AuthMeshScene mode={mode} profile={profile} reducedMotion={reducedMotion} tick={tick} />
       </Canvas>
-      <div className="auth-generative-grain" />
       <div className="auth-generative-vignette" />
-      <div className="auth-micro-type auth-micro-type--left">
-        <span>CYBERLAB TRACKER</span>
-        <span>LAYERED FIELD / AUTH MESH</span>
-        <span>CAVITY MASK APPLIED</span>
-        <span>CORE DENSITY LOCKED</span>
-        <span>LOWER GRAPH NORMALIZED</span>
-      </div>
-      <div className="auth-micro-type auth-micro-type--right">
-        <span>SCENE MODE: {mode.toUpperCase()}</span>
-        <span>ORTHOGRAPHIC CANVAS</span>
-        <span>LINE2 + SHADER POINTS</span>
-        <span>RIGHT RESERVE ACTIVE</span>
-        <span>WAIST PINCH / VEIL READY</span>
-      </div>
-      <div className="auth-micro-type auth-micro-type--bottom">NOCTURNE AUTH FIELD / STRUCTURE STUDY</div>
     </div>
   )
 }

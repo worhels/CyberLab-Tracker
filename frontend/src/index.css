@@ -1719,28 +1719,6 @@ textarea {
     isolation: isolate;
   }
 
-  .auth-shell::before {
-    position: fixed;
-    inset: 0;
-    z-index: 5;
-    pointer-events: none;
-    content: "";
-    opacity: 0.08;
-    mix-blend-mode: overlay;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E");
-  }
-
-  .auth-shell::after {
-    position: fixed;
-    inset: 0;
-    z-index: 6;
-    pointer-events: none;
-    content: "";
-    background:
-      radial-gradient(ellipse at 40% 47%, transparent 40%, rgba(0, 0, 0, 0.3) 100%),
-      linear-gradient(90deg, rgba(242, 240, 234, 0.022), transparent 31%, rgba(5, 5, 4, 0.46) 63%, rgba(5, 5, 4, 0.91) 80%);
-  }
-
   .auth-visual {
     position: absolute;
     inset: 0;
@@ -1751,7 +1729,6 @@ textarea {
 
   .auth-generative-visual,
   .auth-generative-canvas,
-  .auth-generative-grain,
   .auth-generative-vignette {
     position: absolute;
     inset: 0;
@@ -1773,57 +1750,9 @@ textarea {
     pointer-events: none;
   }
 
-  .auth-generative-grain {
-    z-index: 4;
-    opacity: 0.105;
-    mix-blend-mode: overlay;
-    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23grain)' opacity='.36'/%3E%3C/svg%3E");
-  }
-
   .auth-generative-vignette {
     z-index: 5;
-    background:
-      radial-gradient(ellipse at 37% 49%, transparent 33%, rgba(0, 0, 0, 0.3) 82%, rgba(0, 0, 0, 0.52) 100%),
-      linear-gradient(90deg, rgba(242, 240, 234, 0.04), transparent 21%, transparent 48%, rgba(5, 5, 4, 0.54) 70%, rgba(5, 5, 4, 0.95)),
-      linear-gradient(180deg, rgba(5, 5, 4, 0.3) 0%, transparent 16%, transparent 76%, rgba(5, 5, 4, 0.62) 100%);
-  }
-
-  .auth-micro-type {
-    position: absolute;
-    z-index: 6;
-    display: grid;
-    gap: 0.32rem;
-    color: rgba(242, 240, 234, 0.42);
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-    font-size: clamp(0.36rem, 0.52vw, 0.48rem);
-    font-weight: 600;
-    letter-spacing: 0.16em;
-    line-height: 1.65;
-    text-transform: uppercase;
-    text-shadow: 0 0 14px rgba(242, 240, 234, 0.18);
-  }
-
-  .auth-micro-type--left {
-    top: 43%;
-    left: clamp(2.4rem, 4.8vw, 5.5rem);
-    width: min(18vw, 15rem);
-  }
-
-  .auth-micro-type--right {
-    top: 41%;
-    left: min(49vw, 44rem);
-    width: min(18vw, 14rem);
-    opacity: 0.5;
-    text-align: right;
-  }
-
-  .auth-micro-type--bottom {
-    bottom: 7vh;
-    left: clamp(5rem, 9vw, 9rem);
-    display: block;
-    max-width: 19rem;
-    opacity: 0.45;
-    letter-spacing: 0.42em;
+    background: radial-gradient(ellipse at 44% 49%, transparent 40%, rgba(5, 5, 4, 0.46) 100%);
   }
 
   .auth-visual-fallback {
@@ -2033,30 +1962,6 @@ textarea {
   }
 }
 
-@media (max-width: 899px) {
-  body {
-    background:
-      radial-gradient(circle at 18% 8%, rgba(242, 240, 234, 0.07), transparent 18rem),
-      linear-gradient(135deg, #0b0a07 0%, #151411 100%);
-  }
-
-  .auth-generative-visual {
-    opacity: 0.76;
-  }
-
-  .auth-generative-vignette {
-    background:
-      radial-gradient(ellipse at 48% 46%, transparent 18%, rgba(5, 5, 4, 0.5) 84%),
-      linear-gradient(180deg, rgba(5, 5, 4, 0.46) 0%, transparent 18%, transparent 66%, rgba(5, 5, 4, 0.78) 100%),
-      rgba(5, 5, 4, 0.42);
-  }
-
-  .auth-micro-type {
-    display: none;
-  }
-
-}
-
 .trigger-question-wrap {
   position: absolute;
   z-index: 9;
@@ -2087,6 +1992,16 @@ textarea {
 }
 
 @media (max-width: 899px) {
+  body {
+    background:
+      radial-gradient(circle at 18% 8%, rgba(242, 240, 234, 0.07), transparent 18rem),
+      linear-gradient(135deg, #0b0a07 0%, #151411 100%);
+  }
+
+  .auth-generative-visual {
+    opacity: 0.58;
+  }
+
   .auth-panel {
     margin-inline: auto;
     width: min(calc(100% - 2rem), var(--auth-width));
