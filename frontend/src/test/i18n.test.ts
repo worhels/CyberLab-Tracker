@@ -13,7 +13,7 @@ describe('interface languages', () => {
     ({ code }) => {
       expect(translate(code, 'settings')).not.toBe(translate('en', 'settings'))
       expect(translate(code, 'navTasks')).not.toBe(translate('en', 'navTasks'))
-      expect(translate(code, 'mentor.placeholder')).not.toBe(translate('en', 'mentor.placeholder'))
+      expect(translate(code, 'navSubjects')).not.toBe(translate('en', 'navSubjects'))
     },
   )
 
